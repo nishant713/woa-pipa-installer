@@ -1,0 +1,17 @@
+# Known-good WOA-Project Kona BSP base drivers injected BEFORE first boot of a fresh pipa install.
+# Paths are relative to <KonaBsp>\Drivers
+SOC\System\SCM
+SOC\ACPI
+SOC\SPMI
+SOC\GPIO
+SOC\PMIC\Core
+SOC\PMIC\Apps
+SOC\PMIC\Extension
+SOC\PMIC\GPIO
+SOC\System\BusAccessModule
+SOC\Buses\GPI
+SOC\Buses\GLINK
+SOC\VoltageCurrentMonitoring
+SOC\ResetPower\ResetProtectionEnabler
+SOC\PMIC\TypeCController
+USB\TypeCPortManager

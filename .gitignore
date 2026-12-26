@@ -1,0 +1,24 @@
+# Logs, backups, and runtime workspace outputs
+*.log
+logs/
+backup/
+firmware/
+uefi/
+config_snapshot_*/
+pipa-installer-work/
+LAST_CONFIG_SNAPSHOT.txt
+
+# Large / proprietary images and binaries (never commit)
+*.img
+*.wim
+*.esd
+*.iso
+*.bin
+*.elf
+*.mdt
+*.tlv
+*.fw
+*.sys
+*.dll
+driverpack/
+tools/platform-tools/
