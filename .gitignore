@@ -6,6 +6,7 @@ firmware/
 uefi/
 config_snapshot_*/
 pipa-installer-work/
+dist/
 LAST_CONFIG_SNAPSHOT.txt
 
 # Large / proprietary images and binaries (never commit)

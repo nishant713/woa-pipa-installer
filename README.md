@@ -75,13 +75,33 @@ Double-click **[`Launch-PipaInstaller.cmd`](Launch-PipaInstaller.cmd)** on a Win
 
 ## Publishing a `pipa-driverpack.zip` GitHub Release
 
-The installer's **Fetch Release** button automatically downloads the latest `*driverpack*.zip` asset attached to this repo's Releases. Before publishing prebuilt driver binaries publicly, complete these checks:
+The installer's **Fetch Release** button automatically downloads the latest `*driverpack*.zip` asset attached to this repo's Releases. Before publishing prebuilt driver binaries publicly, use the included tools in `tools/`:
 
-- [ ] Rebuild `pipabatt.sys` without an embedded local `C:\Users\<name>` PDB path (e.g. `/PDBALTPATH:%_PDB%`).
-- [ ] Attach/link exact matching AGPL-3.0-or-later source code for `adreno650` (`Adreno650.sys`, D3D11/D3D12 UMDs, Vulkan ICDs).
-- [ ] Confirm origin and licence header for `dbyvenus.sys` (video decoder).
-- [ ] Test the packaged `driverpack` end-to-end on a clean Windows 11 22621 ARM64 install (including checking whether unpatched `qciommu`/`qcsmmu` boot cleanly).
-- [ ] Keep `pipa-test.cer` (public cert only) inside the zip — never include a `.pfx` private key.
+```powershell
+# 1. Rebuild pipabatt.sys on Windows (WDK) without an embedded C:\Users\<name> PDB path
+.\tools\Rebuild-Pipabatt.ps1 `
+    -PipabattSrc C:\path\to\woa-pipa-v2\drivers\pipabatt `
+    -DriverPackDir C:\path\to\driverpack `
+    -PfxPath C:\keys\pipa-test.pfx -PfxPassword <password>
+
+# 2. (Optional, cross-platform) Audit driverpack for leaked paths, keys, firmware, and PE signatures
+python3 .\tools\audit_driverpack.py C:\path\to\driverpack
+
+# 3. Validate, generate SHA256SUMS + AGPL notice + manifest, zip, and publish
+.\tools\Package-DriverPackRelease.ps1 `
+    -DriverPackDir C:\path\to\driverpack `
+    -Version v1.0.0 `
+    -AgplSourceUrl https://github.com/nishant713/woa-pipa-v2/tree/<commit>/gpu/a650 `
+    -DbyVenusLicenseAck `
+    -Publish
+```
+
+Checks enforced automatically by `Package-DriverPackRelease.ps1`:
+- [ ] Zero personal `C:\Users\<name>` / `/home/<name>` paths in any binary (ASCII or UTF-16LE).
+- [ ] Zero private keys (`.pfx`/`.p12`/`.key`/`.pem` or `PRIVATE KEY` markers) and zero non-redistributable firmware/UEFI images.
+- [ ] `AGPL_SOURCE_NOTICE.txt` bundled when `inf\adreno650` is present (`-AgplSourceUrl` required).
+- [ ] Explicit `-DbyVenusLicenseAck` required when `sys\dbyvenus.sys` is present.
+- [ ] Test the packaged `driverpack` end-to-end on a clean Windows 11 22621 ARM64 install before tagging a public release.
 
 ## Safety & Credits
 
