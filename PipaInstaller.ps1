@@ -321,20 +321,24 @@ $script:WimEditions = @()
                     <ColumnDefinition Width="150"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
                   <TextBlock Text="woa-pipa DriverPack:" Foreground="#9AA7BA" VerticalAlignment="Center"/>
                   <TextBox x:Name="TxtDriverPack" Grid.Column="1" Margin="0,0,8,0"/>
-                  <Button x:Name="BtnBrowseDp" Grid.Column="2" Content="Browse..." Style="{StaticResource SecBtn}"/>
+                  <Button x:Name="BtnFetchDp" Grid.Column="2" Content="Fetch Release" Style="{StaticResource SecBtn}" Margin="0,0,6,0" ToolTip="Download latest pipa-driverpack*.zip from GitHub Releases"/>
+                  <Button x:Name="BtnBrowseDp" Grid.Column="3" Content="Browse..." Style="{StaticResource SecBtn}"/>
                 </Grid>
                 <Grid Margin="0,0,0,7">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="150"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
                   <TextBlock Text="Kona BSP Drivers:" Foreground="#9AA7BA" VerticalAlignment="Center"/>
                   <TextBox x:Name="TxtKonaBsp" Grid.Column="1" Margin="0,0,8,0" ToolTip="Path to windows_silicon_qcom_kona\Drivers"/>
-                  <Button x:Name="BtnBrowseKona" Grid.Column="2" Content="Browse..." Style="{StaticResource SecBtn}"/>
+                  <Button x:Name="BtnFetchKona" Grid.Column="2" Content="Download" Style="{StaticResource SecBtn}" Margin="0,0,6,0" ToolTip="Download WOA-Project/windows_silicon_qcom_kona from GitHub"/>
+                  <Button x:Name="BtnBrowseKona" Grid.Column="3" Content="Browse..." Style="{StaticResource SecBtn}"/>
                 </Grid>
                 <Grid Margin="0,0,0,7">
                   <Grid.ColumnDefinitions>
@@ -427,6 +431,7 @@ $script:WimEditions = @()
                   <CheckBox x:Name="ChkDoBackup" Content="MD5-verified partition backup (&lt;=512 MiB)" IsChecked="True"/>
                   <CheckBox x:Name="ChkDoExtractFw" Content="Auto-extract firmware before wiping" IsChecked="True"/>
                   <CheckBox x:Name="ChkDownloadGpuFw" Content="Download a650_gmu + a650_sqe (linux-firmware)" IsChecked="True"/>
+                  <CheckBox x:Name="ChkFullKona" Content="Include Kona peripherals (I2C, SPI, UART, PCIe, WLAN, BT, USBHost)" IsChecked="True"/>
                   <CheckBox x:Name="ChkCustomLayout" Content="Allow custom partition layout (dual boot / 128 GB)"/>
                 </WrapPanel>
                 <StackPanel Orientation="Horizontal">
@@ -597,10 +602,10 @@ $ctrlNames = @(
     'NavInstall','NavFirmware','NavTools','NavLog',
     'ViewInstall','ViewFirmware','ViewTools','ViewLog',
     'BtnGetPt','TxtWinSource','BtnBrowseWin','CmbEdition','BtnScanWim',
-    'TxtDriverPack','BtnBrowseDp','TxtKonaBsp','BtnBrowseKona','TxtExtraDrv','BtnBrowseExtra',
+    'TxtDriverPack','BtnFetchDp','BtnBrowseDp','TxtKonaBsp','BtnFetchKona','BtnBrowseKona','TxtExtraDrv','BtnBrowseExtra',
     'TxtFwDir','BtnBrowseFw','TxtUefiImg','BtnBrowseUefi',
     'TxtUser','PwdBox','TxtPcName','TxtTimeZone','ChkAutoLogon','ChkAutoFirstBoot','ChkEnableKdnet',
-    'TxtWorkDir','BtnBrowseWork','ChkDoBackup','ChkDoExtractFw','ChkDownloadGpuFw','ChkCustomLayout',
+    'TxtWorkDir','BtnBrowseWork','ChkDoBackup','ChkDoExtractFw','ChkDownloadGpuFw','ChkFullKona','ChkCustomLayout',
     'RbSafeBoot','RbFlashBootA','RbNoBoot','TxtPreflightHint','BtnCancelTask','BtnStartInstall',
     'BtnBackupOnly','BtnPullVendor','BtnExtractFromBk','BtnDlGpuFw','BtnCheckFw','LstFirmware',
     'TxtV2Dir','BtnBrowseV2','RbUefiRel','RbUefiDbg','BtnBuildUefi',
@@ -696,7 +701,7 @@ function Append-GuiLog([string]$Line) {
 function Set-BusyState([bool]$Busy) {
     $C.BtnStartInstall.IsEnabled = -not $Busy
     $C.BtnCancelTask.IsEnabled = $Busy
-    foreach ($b in @('BtnGetPt','BtnBackupOnly','BtnPullVendor','BtnExtractFromBk','BtnDlGpuFw','BtnBuildUefi',
+    foreach ($b in @('BtnGetPt','BtnFetchDp','BtnFetchKona','BtnBackupOnly','BtnPullVendor','BtnExtractFromBk','BtnDlGpuFw','BtnBuildUefi',
                      'BtnToolMsc','BtnToolUpdateDp','BtnToolUndoReg','BtnToolWifiBdf','BtnToolKdOn','BtnToolKdOff',
                      'BtnToolLogs','BtnToolSafeBoot','BtnToolFlashA','BtnToolRestoreA')) {
         $C[$b].IsEnabled = -not $Busy
@@ -934,6 +939,27 @@ $C.BtnGetPt.Add_Click({
     }
 })
 
+# Fetch latest pipa-driverpack release from GitHub Releases
+$C.BtnFetchDp.Add_Click({
+    $dest = Join-Path $InstallerRoot 'driverpack'
+    $C.TxtDriverPack.Text = $dest
+    Start-PipaTask -Name 'Fetch pipa-driverpack from GitHub Releases' -ArgsMap @{ Dest = $dest } -Action {
+        param($m)
+        $null = Install-PipaDriverPackFromRelease -DestDir $m.Dest
+    }
+})
+
+# Download WOA-Project Kona BSP archive from GitHub
+$C.BtnFetchKona.Add_Click({
+    $parent = $C.TxtWorkDir.Text.Trim()
+    if (-not $parent) { $parent = $DefaultWorkDir }
+    $C.TxtKonaBsp.Text = Join-Path (Join-Path $parent 'windows_silicon_qcom_kona') 'Drivers'
+    Start-PipaTask -Name 'Download WOA-Project Kona BSP' -ArgsMap @{ Parent = $parent } -Action {
+        param($m)
+        $null = Install-KonaBspFromGitHub -DestParentDir $m.Parent
+    }
+})
+
 # Primary One-Click Install
 $C.BtnStartInstall.Add_Click({
     $winSrc = $C.TxtWinSource.Text.Trim()
@@ -987,6 +1013,7 @@ $C.BtnStartInstall.Add_Click({
         DoBackup         = ($C.ChkDoBackup.IsChecked -eq $true)
         DoExtractFw      = ($C.ChkDoExtractFw.IsChecked -eq $true)
         DownloadGpuFw    = ($C.ChkDownloadGpuFw.IsChecked -eq $true)
+        UseFullKonaBatch = ($C.ChkFullKona.IsChecked -eq $true)
         AllowCustomLayout= ($C.ChkCustomLayout.IsChecked -eq $true)
         SafeFastbootBoot = ($C.RbSafeBoot.IsChecked -eq $true)
         FlashBootA       = ($C.RbFlashBootA.IsChecked -eq $true)

@@ -513,9 +513,11 @@ exit
         Set-PipaOfflineBaseRegistry -WindowsRoot "${W}:"
         Set-PipaBootFiles -WindowsRoot "${W}:" -EspRoot "${S}:" -EnableKdnet ([bool]$Config.EnableKdnet)
 
-        # 7. Inject Kona BSP base drivers + optional extra drivers (e.g. qcpep8250 / patched qcom)
+        # 7. Inject Kona BSP base/peripheral drivers + optional extra drivers (e.g. qcpep8250 / patched qcom)
         if ($Config.KonaBspDir) {
-            Install-PipaKonaBaseDrivers -WindowsRoot "${W}:" -KonaBspDriversDir $Config.KonaBspDir
+            $batchName = if ($Config.UseFullKonaBatch) { 'batch_full.txt' } else { 'batch_base.txt' }
+            $batchPath = Join-Path $PSScriptRoot $batchName
+            Install-PipaKonaBaseDrivers -WindowsRoot "${W}:" -KonaBspDriversDir $Config.KonaBspDir -BatchFile $batchPath
         } else {
             Write-PipaLog 'No Kona BSP folder selected (base SM8250 drivers skipped!).' 'WARN'
         }

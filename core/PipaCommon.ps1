@@ -14,6 +14,8 @@ $script:PIPA_CONST = @{
     MuSiliciumCommit = 'fb4efb37b4ac289ce83ad94c7acb73defb87955c'
     SiliciumAcpiCommit = '8c4cdc43abf23cffdeb588621126253bb2c559da'
     WoaPipaV2Repo    = 'https://github.com/nishant713/woa-pipa-v2.git'
+    KonaBspZipUrl    = 'https://github.com/WOA-Project/windows_silicon_qcom_kona/archive/refs/heads/main.zip'
+    InstallerReleaseApi = 'https://api.github.com/repos/nishant713/woa-pipa-installer/releases/latest'
     LinuxFwBaseUrl   = 'https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/qcom'
 }
 
@@ -106,6 +108,78 @@ function Install-PlatformTools {
         Copy-Item "$src\*" $DestDir -Recurse -Force
         Write-PipaLog "Installed platform-tools to $DestDir" 'OK'
         Set-PipaProgress 100 'platform-tools ready'
+        return $DestDir
+    } finally {
+        Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue
+        Remove-Item $tmpExt -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Install-KonaBspFromGitHub {
+    param([Parameter(Mandatory)][string]$DestParentDir)
+    Write-PipaLog 'Downloading WOA-Project Kona BSP archive (~270 MB)...' 'STEP'
+    Set-PipaProgress 10 'Downloading WOA-Project Kona BSP...'
+    $tmpZip = Join-Path $env:TEMP 'pipa_kona_bsp.zip'
+    $tmpExt = Join-Path $env:TEMP 'pipa_kona_bsp_ext'
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri $script:PIPA_CONST.KonaBspZipUrl -OutFile $tmpZip -UseBasicParsing -TimeoutSec 600
+        Set-PipaProgress 60 'Extracting Kona BSP archive...'
+        if (Test-Path $tmpExt) { Remove-Item $tmpExt -Recurse -Force }
+        Expand-Archive -Path $tmpZip -DestinationPath $tmpExt -Force
+        $inner = Get-ChildItem -LiteralPath $tmpExt -Directory | Select-Object -First 1
+        if (-not $inner -or -not (Test-Path (Join-Path $inner.FullName 'Drivers'))) {
+            throw 'Downloaded Kona BSP archive did not contain a Drivers folder.'
+        }
+        $targetRoot = Join-Path $DestParentDir 'windows_silicon_qcom_kona'
+        if (Test-Path $targetRoot) { Remove-Item $targetRoot -Recurse -Force }
+        New-Item -ItemType Directory -Force $DestParentDir | Out-Null
+        Move-Item -LiteralPath $inner.FullName -Destination $targetRoot
+        $driversDir = Join-Path $targetRoot 'Drivers'
+        Write-PipaLog "Kona BSP ready at $driversDir" 'OK'
+        Set-PipaProgress 100 'Kona BSP ready'
+        return $driversDir
+    } finally {
+        Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue
+        Remove-Item $tmpExt -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Install-PipaDriverPackFromRelease {
+    param([Parameter(Mandatory)][string]$DestDir)
+    Write-PipaLog 'Checking GitHub Releases for latest pipa-driverpack asset...' 'STEP'
+    Set-PipaProgress 10 'Querying GitHub Releases...'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $headers = @{ 'User-Agent' = 'woa-pipa-installer' }
+    try {
+        $rel = Invoke-RestMethod -Uri $script:PIPA_CONST.InstallerReleaseApi -Headers $headers -TimeoutSec 30
+    } catch {
+        throw 'No published pipa-driverpack release found yet on GitHub (nishant713/woa-pipa-installer). Place your local driverpack\ folder next to PipaInstaller.ps1 or select it with Browse...'
+    }
+    $asset = @($rel.assets) | Where-Object { $_.name -match 'driverpack.*\.zip$' } | Select-Object -First 1
+    if (-not $asset) {
+        throw "Latest release ($($rel.tag_name)) does not include a *driverpack*.zip asset."
+    }
+    $tmpZip = Join-Path $env:TEMP 'pipa_driverpack.zip'
+    $tmpExt = Join-Path $env:TEMP 'pipa_driverpack_ext'
+    try {
+        Write-PipaLog "Downloading $($asset.name) ($([math]::Round($asset.size / 1MB, 1)) MiB)..." 'INFO'
+        Set-PipaProgress 30 "Downloading $($asset.name)..."
+        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmpZip -Headers $headers -UseBasicParsing -TimeoutSec 300
+        $sha = Get-FileSha256Lower -Path $tmpZip
+        Write-PipaLog "Downloaded SHA256: $sha" 'INFO'
+        Set-PipaProgress 70 'Extracting driverpack...'
+        if (Test-Path $tmpExt) { Remove-Item $tmpExt -Recurse -Force }
+        Expand-Archive -Path $tmpZip -DestinationPath $tmpExt -Force
+        $dpRoot = if (Test-Path (Join-Path $tmpExt 'inf')) { $tmpExt } else {
+            $sub = Get-ChildItem -LiteralPath $tmpExt -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'inf') } | Select-Object -First 1
+            if ($sub) { $sub.FullName } else { $null }
+        }
+        if (-not $dpRoot) { throw 'Downloaded driverpack archive did not contain an inf\ folder.' }
+        New-Item -ItemType Directory -Force $DestDir | Out-Null
+        Copy-Item -Path "$dpRoot\*" -Destination $DestDir -Recurse -Force
+        Write-PipaLog "Installed driverpack ($($rel.tag_name)) -> $DestDir" 'OK'
+        Set-PipaProgress 100 'driverpack ready'
         return $DestDir
     } finally {
         Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue

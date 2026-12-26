@@ -1,0 +1,34 @@
+# Full Kona BSP driver list for a furnished pipa install (injected offline before first boot).
+# Paths are relative to <KonaBsp>\Drivers
+#
+# --- Known-good core base (same as batch_base.txt) ---
+SOC\System\SCM
+SOC\ACPI
+SOC\SPMI
+SOC\GPIO
+SOC\PMIC\Core
+SOC\PMIC\Apps
+SOC\PMIC\Extension
+SOC\PMIC\GPIO
+SOC\System\BusAccessModule
+SOC\Buses\GPI
+SOC\Buses\GLINK
+SOC\VoltageCurrentMonitoring
+SOC\ResetPower\ResetProtectionEnabler
+SOC\PMIC\TypeCController
+USB\TypeCPortManager
+
+# --- Peripheral buses & radios needed by pipa drivers ---
+SOC\I2C
+SOC\SPI
+SOC\UART
+SOC\PCIe
+WLAN
+Bluetooth\BTFMUART
+Bluetooth\AddVSCRegistry
+USBHost
+
+# Intentionally NOT included here (supply via Extra / qcpep8250 if needed):
+#   - Graphics\DXKM  (replaced by pipa Adreno 650 driver in driverpack)
+#   - SOC\IOMMU / SOC\SMMU  (upstream Kona builds require local SM8250 patches on pipa; see woa-pipa-v2 README)
+#   - SOC\PowerManagement   (replaced by open-source QualcommPEP qcpep8250 build)
