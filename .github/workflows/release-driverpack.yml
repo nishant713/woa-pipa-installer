@@ -83,13 +83,14 @@ jobs:
         run: |
           python tools/audit_driverpack.py pvt_src/driverpack
           if ($LASTEXITCODE -ne 0) { throw 'DriverPack audit failed.' }
-          $ackSwitch = if ($env:VENUS_ACK -eq 'true') { @('-DbyVenusLicenseAck') } else { @() }
-          & .\tools\Package-DriverPackRelease.ps1 `
-              -DriverPackDir "$PWD\pvt_src\driverpack" `
-              -Version $env:VER `
-              -OutDir "$PWD\dist" `
-              -AgplSourceUrl $env:AGPL_URL `
-              @ackSwitch
+          $pkgParams = @{
+              DriverPackDir      = "$PWD\pvt_src\driverpack"
+              Version            = $env:VER
+              OutDir             = "$PWD\dist"
+              AgplSourceUrl      = $env:AGPL_URL
+              DbyVenusLicenseAck = ($env:VENUS_ACK -eq 'true')
+          }
+          & .\tools\Package-DriverPackRelease.ps1 @pkgParams
 
       - name: Create DRAFT GitHub Release
         shell: powershell
