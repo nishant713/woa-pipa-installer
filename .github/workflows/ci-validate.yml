@@ -61,7 +61,8 @@ jobs:
           subprocess.run(["bash", "-n", "linux/launch-pipa-installer.sh"], check=True)
           print(f"[OK] {len(xaml_names)} XAML controls, confirm modal, unattend.xml, msc_sda.sh, launch-pipa-installer.sh")
           PY
-          python3 -m py_compile tools/audit_driverpack.py fatlist.py linux/pipa_bcd.py linux/pipa_core.py linux/pipa_installer_gui.py
+          python3 -m py_compile tools/audit_driverpack.py tools/patch_gpu_dep.py fatlist.py linux/pipa_bcd.py linux/pipa_core.py linux/pipa_installer_gui.py
+          python3 tools/patch_gpu_dep.py --self-check
           python3 linux/pipa_installer_gui.py --self-check
 
       - name: Compile embedded C# PipaFatReader

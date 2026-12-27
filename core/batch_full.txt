@@ -30,5 +30,6 @@ USBHost
 
 # Intentionally NOT included here (supply via Extra / qcpep8250 if needed):
 #   - Graphics\DXKM  (replaced by pipa Adreno 650 driver in driverpack)
-#   - SOC\IOMMU / SOC\SMMU  (upstream Kona builds require local SM8250 patches on pipa; see woa-pipa-v2 README)
+#   - SOC\IOMMU / SOC\SMMU  (DO NOT install stock unpatched qcsmmu8250: writes 0x3DA6008 and hard-hangs
+#                            pipa with CLOCK_WATCHDOG_TIMEOUT; use tools/patch_gpu_dep.py to trim GPU0._DEP)
 #   - SOC\PowerManagement   (replaced by open-source QualcommPEP qcpep8250 build)

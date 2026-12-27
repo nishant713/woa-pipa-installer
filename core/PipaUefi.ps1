@@ -36,6 +36,8 @@ function Build-PipaUefiInWsl {
     $acpiCommit = $script:PIPA_CONST.SiliciumAcpiCommit
     $muRepo     = $script:PIPA_CONST.MuSiliciumRepo
     $v2Repo     = $script:PIPA_CONST.WoaPipaV2Repo
+    $patchPy    = Join-Path (Join-Path $PSScriptRoot '..\tools') 'patch_gpu_dep.py'
+    $patchWsl   = if (Test-Path -LiteralPath $patchPy) { ConvertTo-WslPath -WindowsPath $patchPy } else { '' }
 
     $buildScript = @"
 set -euo pipefail
@@ -71,11 +73,16 @@ git apply --check "\$V2/uefi/patches/0001-pipa-fix-boot-ram-manager.patch" 2>/de
     && git apply "\$V2/uefi/patches/0001-pipa-fix-boot-ram-manager.patch" \
     || echo "Patch already applied or skipped cleanly."
 
-echo "[4/5] Generating Kona-ID ACPI (pipa_k)..."
+echo "[4/5] Generating Kona-ID ACPI (pipa_k) and trimming GPU0._DEP..."
 mkdir -p Silicium-ACPI/Platforms/Xiaomi/pipa_k
 python3 "\$V2/acpi/make_pipa_k.py" \
     Silicium-ACPI/Platforms/Xiaomi/pipa/DSDT.aml \
     Silicium-ACPI/Platforms/Xiaomi/pipa_k/DSDT.aml
+if [ -n "$patchWsl" ] && [ -f "$patchWsl" ]; then
+    python3 "$patchWsl" \
+        Silicium-ACPI/Platforms/Xiaomi/pipa_k/DSDT.aml \
+        Silicium-ACPI/Platforms/Xiaomi/pipa_k/DSDT.aml
+fi
 cp "\$V2/acpi/pipa_k/AcpiTables.inf" Silicium-ACPI/Platforms/Xiaomi/pipa_k/
 sed -i 's|ACPITABLE pipa/AcpiTables.inf|ACPITABLE pipa_k/AcpiTables.inf|' Platforms/Xiaomi/pipaPkg/pipa.fdf
 
