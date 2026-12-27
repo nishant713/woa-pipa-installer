@@ -23,3 +23,7 @@ LAST_CONFIG_SNAPSHOT.txt
 *.dll
 driverpack/
 tools/platform-tools/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
