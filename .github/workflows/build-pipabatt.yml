@@ -46,7 +46,7 @@ jobs:
           New-Item -ItemType Directory -Force $pkgDir | Out-Null
           $nugetExe = Join-Path $env:RUNNER_TEMP 'nuget.exe'
           Invoke-WebRequest -Uri 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile $nugetExe -UseBasicParsing
-          foreach ($pkg in @('Microsoft.Windows.SDK.CPP', 'Microsoft.Windows.SDK.CPP.arm64', 'Microsoft.Windows.WDK.ARM64')) {
+          foreach ($pkg in @('Microsoft.Windows.SDK.CPP', 'Microsoft.Windows.WDK.ARM64')) {
               Write-Host "Installing $pkg $ver ..."
               & $nugetExe install $pkg -Version $ver -OutputDirectory $pkgDir -NonInteractive -ExcludeVersion
               if ($LASTEXITCODE -ne 0) { throw "nuget install failed for $pkg $ver" }
@@ -63,14 +63,12 @@ jobs:
           $pkgDir = Join-Path $PWD 'nuget_pkgs'
           $sdkIncVer = (Get-ChildItem (Join-Path $pkgDir 'Microsoft.Windows.SDK.CPP\c\Include') -Directory | Where-Object { $_.Name -match '^10\.0\.' } | Select-Object -First 1).Name
           $wdkIncVer = (Get-ChildItem (Join-Path $pkgDir 'Microsoft.Windows.WDK.ARM64\c\Include') -Directory | Where-Object { $_.Name -match '^10\.0\.' } | Select-Object -First 1).Name
-          $sdkLibVer = (Get-ChildItem (Join-Path $pkgDir 'Microsoft.Windows.SDK.CPP.arm64\c\Lib') -Directory | Where-Object { $_.Name -match '^10\.0\.' } | Select-Object -First 1).Name
           $wdkLibVer = (Get-ChildItem (Join-Path $pkgDir 'Microsoft.Windows.WDK.ARM64\c\Lib') -Directory | Where-Object { $_.Name -match '^10\.0\.' } | Select-Object -First 1).Name
-          Write-Host "Resolved versions: sdkInc=$sdkIncVer wdkInc=$wdkIncVer sdkLib=$sdkLibVer wdkLib=$wdkLibVer"
+          Write-Host "Resolved versions: sdkInc=$sdkIncVer wdkInc=$wdkIncVer wdkLib=$wdkLibVer"
 
           $sdkInc = Join-Path $pkgDir "Microsoft.Windows.SDK.CPP\c\Include\$sdkIncVer"
           $wdkInc = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Include\$wdkIncVer"
           $wdkKmdfInc = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Include\wdf\kmdf\1.15"
-          $sdkLib = Join-Path $pkgDir "Microsoft.Windows.SDK.CPP.arm64\c\Lib\$sdkLibVer"
           $wdkLib = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Lib\$wdkLibVer"
           $wdkKmdfLib = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Lib\wdf\kmdf\arm64\1.15"
 
@@ -96,7 +94,7 @@ jobs:
           link.exe /nologo /SUBSYSTEM:NATIVE,10.00 /DRIVER:WDM /MACHINE:ARM64 /RELEASE /OPT:REF /OPT:ICF /LTCG `
               /NODEFAULTLIB /INTEGRITYCHECK /ENTRY:FxDriverEntry `
               /DEBUG:FULL /PDB:"$pdb" /PDBALTPATH:%_PDB% /Brepro `
-              /LIBPATH:"$wdkLib\km\arm64" /LIBPATH:"$wdkKmdfLib" /LIBPATH:"$sdkLib\um\arm64" `
+              /LIBPATH:"$wdkLib\km\arm64" /LIBPATH:"$wdkKmdfLib" `
               /OUT:"$sys" "$obj" `
               ntoskrnl.lib hal.lib wdfldr.lib wdfdriverentry.lib ntstrsafe.lib battc.lib libcntpr.lib bufferoverflowfastfailk.lib
           if ($LASTEXITCODE -ne 0) { throw "link.exe failed ($LASTEXITCODE)" }
