@@ -1,0 +1,105 @@
+name: CI Validate
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Validate XAML, bindings, unattend template, and shell script
+        run: |
+          python3 - <<'PY'
+          import re, glob, xml.etree.ElementTree as ET, subprocess
+
+          gui = open("PipaInstaller.ps1", encoding="utf-8").read()
+          m = re.search(r"\[xml\]\$Xaml\s*=\s*@'\n(.*?)\n'@", gui, re.S)
+          assert m, "Missing $Xaml here-string"
+          root = ET.fromstring(m.group(1))
+          ns_x = "{http://schemas.microsoft.com/winfx/2006/xaml}"
+          xaml_names = {el.attrib[f"{ns_x}Name"] for el in root.iter() if f"{ns_x}Name" in el.attrib}
+
+          mc = re.search(r"\$ctrlNames\s*=\s*@\((.*?)\)", gui, re.S)
+          bound = set(re.findall(r"'([^']+)'", mc.group(1)))
+          assert bound == xaml_names, f"XAML mismatch: {bound ^ xaml_names}"
+
+          used_c = set(re.findall(r"\$C\.([A-Za-z0-9_]+)", gui))
+          assert not (used_c - bound), f"Unbound $C refs: {used_c - bound}"
+
+          dm = re.search(r"\[xml\]\$dx\s*=\s*@\"\n(.*?)\n\"@", gui, re.S)
+          ET.fromstring(dm.group(1).replace("$safeTitle", "Confirm").replace("$safeWord", "YES"))
+
+          dep = open("core/PipaDeploy.ps1", encoding="utf-8").read()
+          um = re.search(r"\$xml\s*=\s*@\"\n(.*?)\n\"@", dep, re.S)
+          uxml = (um.group(1)
+                  .replace("$u", "pipa").replace("$p", "Pass123!")
+                  .replace("$c", "PIPA").replace("$tz", "India Standard Time")
+                  .replace("$al", "true").replace("$firstBootCmd", ""))
+          ET.fromstring(uxml)
+
+          msc = open("core/msc_sda.sh", "rb").read()
+          assert b"\r\n" not in msc, "core/msc_sda.sh must use LF endings"
+          subprocess.run(["bash", "-n", "core/msc_sda.sh"], check=True)
+          print(f"[OK] {len(xaml_names)} XAML controls, confirm modal, unattend.xml, msc_sda.sh")
+          PY
+          python3 -m py_compile tools/audit_driverpack.py fatlist.py
+
+      - name: Compile embedded C# PipaFatReader
+        run: |
+          mkdir -p /tmp/fatcheck
+          python3 - <<'PY'
+          import re
+          txt = open("core/PipaFirmware.ps1", encoding="utf-8").read()
+          m = re.search(r"Add-Type -TypeDefinition @'\n(.*?)\n'@", txt, re.S)
+          assert m, "PipaFatReader block not found"
+          open("/tmp/fatcheck/PipaFatReader.cs", "w", encoding="utf-8").write(m.group(1))
+          PY
+          cat > /tmp/fatcheck/fatcheck.csproj <<'EOF'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Library</OutputType>
+              <TargetFramework>net8.0</TargetFramework>
+              <ImplicitUsings>disable</ImplicitUsings>
+              <Nullable>disable</Nullable>
+            </PropertyGroup>
+          </Project>
+          EOF
+          dotnet build /tmp/fatcheck/fatcheck.csproj --nologo -v minimal
+
+  validate-powershell-51:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse all PowerShell scripts with Windows PowerShell 5.1 AST
+        shell: powershell
+        run: |
+          $files = Get-ChildItem -Recurse -Filter '*.ps1'
+          $failed = $false
+          foreach ($f in $files) {
+              $tokens = $null; $errs = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errs)
+              if ($errs.Count -gt 0) {
+                  $failed = $true
+                  Write-Host "[FAIL] $($f.FullName)" -ForegroundColor Red
+                  foreach ($e in $errs) { Write-Host "  Line $($e.Extent.StartLineNumber): $($e.Message)" -ForegroundColor Red }
+              } else {
+                  Write-Host "[OK] $($f.FullName)" -ForegroundColor Green
+              }
+          }
+          if ($failed) { exit 1 }

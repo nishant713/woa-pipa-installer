@@ -1,0 +1,104 @@
+name: Package DriverPack Draft Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version tag (e.g. v1.0.0)'
+        required: true
+        type: string
+      agpl_source_url:
+        description: 'Exact matching AGPL-3.0 source URL for adreno650 (e.g. woa-pipa-v2 tag/commit)'
+        required: true
+        type: string
+      dbyvenus_license_ack:
+        description: 'Confirm dbyvenus.sys origin/license is cleared for public redistribution'
+        required: true
+        default: false
+        type: boolean
+      woa_pipa_v2_ref:
+        description: 'Ref/commit of nishant713/woa-pipa-v2 for rebuilding pipabatt.sys'
+        required: false
+        default: 'main'
+        type: string
+      wdk_version:
+        description: 'Windows WDK/SDK NuGet version'
+        required: false
+        default: '10.0.26100.6584'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-pipabatt:
+    uses: ./.github/workflows/build-pipabatt.yml
+    with:
+      woa_pipa_v2_ref: ${{ inputs.woa_pipa_v2_ref }}
+      wdk_version: ${{ inputs.wdk_version }}
+    secrets: inherit
+
+  package-draft-release:
+    needs: build-pipabatt
+    runs-on: windows-latest
+    steps:
+      - name: Checkout woa-pipa-installer
+        uses: actions/checkout@v4
+
+      - name: Require PVT_REPO_TOKEN secret
+        shell: powershell
+        env:
+          HAS_TOK: ${{ secrets.PVT_REPO_TOKEN != '' }}
+        run: |
+          if ($env:HAS_TOK -ne 'True') {
+              throw 'Missing PVT_REPO_TOKEN secret (fine-grained GitHub PAT with contents:read on nishant713/woa-pipa-pvt).'
+          }
+
+      - name: Checkout driverpack from private woa-pipa-pvt
+        uses: actions/checkout@v4
+        with:
+          repository: nishant713/woa-pipa-pvt
+          token: ${{ secrets.PVT_REPO_TOKEN }}
+          sparse-checkout: driverpack
+          path: pvt_src
+
+      - name: Download clean pipabatt-clean-arm64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pipabatt-clean-arm64
+          path: clean_pipabatt
+
+      - name: Replace pipabatt.sys with clean CI build
+        shell: powershell
+        run: |
+          Copy-Item -LiteralPath 'clean_pipabatt\pipabatt.sys' -Destination 'pvt_src\driverpack\inf\pipabatt\pipabatt.sys' -Force
+          Write-Host '[OK] Replaced inf\pipabatt\pipabatt.sys with clean build.'
+
+      - name: Audit and package pipa-driverpack zip
+        shell: powershell
+        env:
+          VER: ${{ inputs.version }}
+          AGPL_URL: ${{ inputs.agpl_source_url }}
+          VENUS_ACK: ${{ inputs.dbyvenus_license_ack }}
+        run: |
+          python tools/audit_driverpack.py pvt_src/driverpack
+          if ($LASTEXITCODE -ne 0) { throw 'DriverPack audit failed.' }
+          $ackSwitch = if ($env:VENUS_ACK -eq 'true') { @('-DbyVenusLicenseAck') } else { @() }
+          & .\tools\Package-DriverPackRelease.ps1 `
+              -DriverPackDir "$PWD\pvt_src\driverpack" `
+              -Version $env:VER `
+              -OutDir "$PWD\dist" `
+              -AgplSourceUrl $env:AGPL_URL `
+              @ackSwitch
+
+      - name: Create DRAFT GitHub Release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ inputs.version }}
+          AGPL_URL: ${{ inputs.agpl_source_url }}
+        run: |
+          $zip = Join-Path $PWD "dist\pipa-driverpack-$($env:VER).zip"
+          $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+          $notes = "pipa-driverpack $($env:VER) (draft — review & test on clean install before publishing)`n`nSHA256: ``$sha```nAGPL source: $($env:AGPL_URL)"
+          gh release create $env:VER $zip --draft --repo ${{ github.repository }} --title "pipa driver pack $($env:VER)" --notes $notes

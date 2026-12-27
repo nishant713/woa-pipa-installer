@@ -1,0 +1,146 @@
+name: Build Clean pipabatt.sys (ARM64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      woa_pipa_v2_ref:
+        description: 'Branch, tag, or commit SHA of nishant713/woa-pipa-v2'
+        required: false
+        default: 'main'
+        type: string
+      wdk_version:
+        description: 'Windows WDK/SDK NuGet version'
+        required: false
+        default: '10.0.26100.6584'
+        type: string
+  workflow_call:
+    inputs:
+      woa_pipa_v2_ref:
+        required: false
+        default: 'main'
+        type: string
+      wdk_version:
+        required: false
+        default: '10.0.26100.6584'
+        type: string
+
+jobs:
+  build-pipabatt:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout woa-pipa-installer
+        uses: actions/checkout@v4
+
+      - name: Checkout woa-pipa-v2 (pipabatt source)
+        uses: actions/checkout@v4
+        with:
+          repository: nishant713/woa-pipa-v2
+          ref: ${{ inputs.woa_pipa_v2_ref }}
+          path: src_v2
+
+      - name: Restore WDK & SDK ARM64 NuGet packages
+        shell: powershell
+        run: |
+          $ver = '${{ inputs.wdk_version }}'
+          $pkgDir = Join-Path $PWD 'nuget_pkgs'
+          New-Item -ItemType Directory -Force $pkgDir | Out-Null
+          $nugetExe = Join-Path $env:RUNNER_TEMP 'nuget.exe'
+          Invoke-WebRequest -Uri 'https://dist.nuget.org/win-x86-commandline/latest/nuget.exe' -OutFile $nugetExe -UseBasicParsing
+          foreach ($pkg in @('Microsoft.Windows.SDK.CPP', 'Microsoft.Windows.SDK.CPP.arm64', 'Microsoft.Windows.WDK.ARM64')) {
+              Write-Host "Installing $pkg $ver ..."
+              & $nugetExe install $pkg -Version $ver -OutputDirectory $pkgDir -NonInteractive -ExcludeVersion
+              if ($LASTEXITCODE -ne 0) { throw "nuget install failed for $pkg $ver" }
+          }
+
+      - name: Set up MSVC ARM64 toolchain
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: arm64
+
+      - name: Compile pipabatt.sys cleanly (/PDBALTPATH:%_PDB% /Brepro)
+        shell: powershell
+        run: |
+          $ver = '${{ inputs.wdk_version }}'
+          $pkgDir = Join-Path $PWD 'nuget_pkgs'
+          $sdkInc = Join-Path $pkgDir "Microsoft.Windows.SDK.CPP\c\Include\$ver"
+          $wdkInc = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Include\$ver"
+          $wdkKmdfInc = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Include\wdf\kmdf\1.15"
+          $sdkLib = Join-Path $pkgDir "Microsoft.Windows.SDK.CPP.arm64\c\Lib\$ver"
+          $wdkLib = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Lib\$ver"
+          $wdkKmdfLib = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Lib\wdf\kmdf\arm64\1.15"
+
+          $outDir = Join-Path $PWD 'out_pipabatt'
+          New-Item -ItemType Directory -Force $outDir | Out-Null
+
+          $srcC = Join-Path $PWD 'src_v2\drivers\pipabatt\pipabatt.c'
+          $obj  = Join-Path $outDir 'pipabatt.obj'
+          $sys  = Join-Path $outDir 'pipabatt.sys'
+          $pdb  = Join-Path $outDir 'pipabatt.pdb'
+
+          Write-Host "Checking include/lib paths..."
+          foreach ($p in @("$wdkInc\km", "$sdkInc\shared", $wdkKmdfInc, "$wdkLib\km\arm64", $wdkKmdfLib)) {
+              if (-not (Test-Path $p)) { throw "Missing WDK/SDK path: $p" }
+          }
+
+          cl.exe /nologo /c /O2 /Oi /Gy /GL /W4 /WX- /GS /Zp8 /kernel /Zl /TC `
+              /D_ARM64_ /DARM64 /D_WIN64 /DWINNT=1 /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /DNTDDI_VERSION=0x0A000008 /DPOOL_NX_OPTIN=1 /DKMDF_VERSION_MAJOR=1 /DKMDF_VERSION_MINOR=15 `
+              /I"$wdkInc\km" /I"$wdkInc\km\crt" /I"$sdkInc\shared" /I"$wdkKmdfInc" `
+              /Fo"$obj" "$srcC"
+          if ($LASTEXITCODE -ne 0) { throw "cl.exe failed ($LASTEXITCODE)" }
+
+          link.exe /nologo /SUBSYSTEM:NATIVE,10.00 /DRIVER:WDM /MACHINE:ARM64 /RELEASE /OPT:REF /OPT:ICF /LTCG `
+              /NODEFAULTLIB /INTEGRITYCHECK /ENTRY:FxDriverEntry `
+              /DEBUG:FULL /PDB:"$pdb" /PDBALTPATH:%_PDB% /Brepro `
+              /LIBPATH:"$wdkLib\km\arm64" /LIBPATH:"$wdkKmdfLib" /LIBPATH:"$sdkLib\um\arm64" `
+              /OUT:"$sys" "$obj" `
+              ntoskrnl.lib hal.lib wdfldr.lib wdfdriverentry.lib ntstrsafe.lib battc.lib libcntpr.lib bufferoverflowfastfailk.lib
+          if ($LASTEXITCODE -ne 0) { throw "link.exe failed ($LASTEXITCODE)" }
+
+          Copy-Item -LiteralPath (Join-Path $PWD 'src_v2\drivers\pipabatt\pipabatt.inx') -Destination $outDir -Force
+          Write-Host "[OK] Built $sys ($((Get-Item $sys).Length) bytes)"
+
+      - name: Sign pipabatt.sys (optional, if secrets are configured)
+        shell: powershell
+        env:
+          PFX_B64: ${{ secrets.PIPA_TEST_PFX_BASE64 }}
+          PFX_PWD: ${{ secrets.PIPA_TEST_PFX_PASSWORD }}
+        run: |
+          if (-not $env:PFX_B64) {
+              Write-Host "::notice::PIPA_TEST_PFX_BASE64 secret not set — uploading unsigned pipabatt.sys."
+              exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'pipa-test.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter 'signtool.exe' -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw 'signtool.exe not found' }
+          $argsList = @('sign', '/fd', 'sha256', '/f', $pfx)
+          if ($env:PFX_PWD) { $argsList += @('/p', $env:PFX_PWD) }
+          $argsList += (Join-Path $PWD 'out_pipabatt\pipabatt.sys')
+          & $signtool.FullName @argsList
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed ($LASTEXITCODE)" }
+          Write-Host "[OK] Signed pipabatt.sys"
+
+      - name: Clean up temporary PFX
+        if: always()
+        shell: powershell
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'pipa-test.pfx'
+          if (Test-Path $pfx) { Remove-Item -LiteralPath $pfx -Force }
+
+      - name: Audit built pipabatt.sys for privacy & signature
+        shell: powershell
+        run: |
+          python tools/audit_driverpack.py out_pipabatt
+          $hash = (Get-FileHash -Algorithm SHA256 out_pipabatt\pipabatt.sys).Hash.ToLowerInvariant()
+          Write-Host "SHA256 pipabatt.sys: $hash"
+          "$hash  pipabatt.sys" | Set-Content out_pipabatt\SHA256SUMS.txt -Encoding UTF8
+
+      - name: Upload clean pipabatt artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipabatt-clean-arm64
+          path: |
+            out_pipabatt/pipabatt.sys
+            out_pipabatt/pipabatt.inx
+            out_pipabatt/SHA256SUMS.txt
