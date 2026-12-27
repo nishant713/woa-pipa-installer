@@ -16,6 +16,8 @@ $script:PIPA_CONST = @{
     WoaPipaV2Repo    = 'https://github.com/nishant713/woa-pipa-v2.git'
     KonaBspZipUrl    = 'https://github.com/WOA-Project/windows_silicon_qcom_kona/archive/refs/heads/main.zip'
     InstallerReleaseApi = 'https://api.github.com/repos/nishant713/woa-pipa-installer/releases/latest'
+    PipaTwrpFallbackUrl = 'https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/boot_partitions.img'
+    PipaTwrpFallbackSha256 = '47f8440ad8635dc0d030f2318fb6dbc85d7f106f01620396085c0565f6c944c8'
     LinuxFwBaseUrl   = 'https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/qcom'
 }
 

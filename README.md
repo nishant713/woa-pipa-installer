@@ -33,7 +33,7 @@ Double-click **[`Launch-PipaInstaller.cmd`](Launch-PipaInstaller.cmd)** on a Win
    10. Configure `unattend.xml`, registry, BCD, Kona BSP (`batch_full.txt`), `driverpack`, firmware & Wi-Fi BDF swap
    11. Boot UEFI (`fastboot boot Mu-pipa.img`, or guarded `boot_a` flash if opted in with typed `FLASH`)
 
-> **Hosting your own verified TWRP:** attach any `*twrp*.img`, `*recovery*.img`, or `boot_partitions.img` to a GitHub Release on this repo and the installer will prefer it automatically over the community `twrp_pipa` fallback URL.
+> **Verified recovery bundled in Releases:** the installer automatically downloads and SHA256-verifies the known-working `boot_partitions.img` (`v1.0.0`, `76.9 MiB`) from this repo's GitHub Releases. You can still override it anytime with a custom `.img` via **Browse...**.
 
 ## Hardware Coverage (Target Full Stack)
 

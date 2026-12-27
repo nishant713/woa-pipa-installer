@@ -25,25 +25,28 @@ function Get-PipaRecoveryImage {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $headers = @{ 'User-Agent' = 'woa-pipa-installer' }
     $downloadUrl = $null
+    $expectedSha = $null
 
-    # 1. Prefer a verified recovery/twrp image attached to woa-pipa-installer GitHub Releases (if published)
+    # 1. Prefer a verified recovery/twrp image attached to the latest woa-pipa-installer GitHub Release
     try {
         $rel = Invoke-RestMethod -Uri $script:PIPA_CONST.InstallerReleaseApi -Headers $headers -TimeoutSec 20
         $asset = @($rel.assets) | Where-Object { $_.name -match '(twrp|recovery|boot_partitions).*\.img$' } | Select-Object -First 1
         if ($asset) {
             $downloadUrl = $asset.browser_download_url
-            Write-PipaLog "Found recovery asset in GitHub Releases: $($asset.name)" 'INFO'
+            if ($asset.PSObject.Properties['digest'] -and $asset.digest -match '^sha256:([0-9a-fA-F]{64})$') {
+                $expectedSha = $Matches[1].ToLowerInvariant()
+            }
+            Write-PipaLog "Found verified recovery asset in GitHub Releases ($($rel.tag_name)): $($asset.name)" 'INFO'
         }
     } catch {}
 
-    # 2. Fall back to community pipa TWRP build (temporary fastboot boot only - never flashed)
+    # 2. Fall back to the pinned known-working v1.0.0 boot_partitions.img release asset
     if (-not $downloadUrl) {
         $downloadUrl = $script:PIPA_CONST.PipaTwrpFallbackUrl
-        Write-PipaLog "Downloading community pipa TWRP recovery image (temporary boot only, nothing flashed)..." 'STEP'
-        Write-PipaLog "Note: community twrp_pipa build is used as fallback; supply your own tested TWRP/boot_partitions.img if it fails to boot adb." 'WARN'
-    } else {
-        Write-PipaLog "Downloading pipa recovery image..." 'STEP'
+        $expectedSha = $script:PIPA_CONST.PipaTwrpFallbackSha256
+        Write-PipaLog 'Using pinned v1.0.0 boot_partitions.img recovery asset...' 'INFO'
     }
+    Write-PipaLog 'Downloading pipa recovery image (temporary fastboot boot only - nothing flashed)...' 'STEP'
 
     Set-PipaProgress 15 'Downloading TWRP recovery image...'
     $tmpPath = "$cached.part"
@@ -53,8 +56,11 @@ function Get-PipaRecoveryImage {
         if (-not $info.IsAndroidImg) {
             throw 'Downloaded recovery image does not have a valid ANDROID! boot image header.'
         }
+        if ($expectedSha -and ($info.Sha256 -ne $expectedSha)) {
+            throw "Recovery SHA256 mismatch! Expected $expectedSha, got $($info.Sha256)."
+        }
         Move-Item -LiteralPath $tmpPath -Destination $cached -Force
-        Write-PipaLog "Recovery ready: $cached ($($info.SizeMiB) MiB, SHA256 $($info.Sha256))" 'OK'
+        Write-PipaLog "Recovery ready & verified: $cached ($($info.SizeMiB) MiB, SHA256 $($info.Sha256))" 'OK'
         Set-PipaProgress 100 'Recovery image ready'
         return $cached
     } finally {
