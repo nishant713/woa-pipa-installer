@@ -31,8 +31,10 @@ jobs:
 
       - name: Restore WDK & SDK ARM64 NuGet packages
         shell: powershell
+        env:
+          WDK_VER: ${{ inputs.wdk_version || '10.0.26100.6584' }}
         run: |
-          $ver = '${{ inputs.wdk_version || ''10.0.26100.6584'' }}'
+          $ver = $env:WDK_VER
           $pkgDir = Join-Path $PWD 'nuget_pkgs'
           New-Item -ItemType Directory -Force $pkgDir | Out-Null
           $nugetExe = Join-Path $env:RUNNER_TEMP 'nuget.exe'
