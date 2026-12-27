@@ -561,6 +561,9 @@ exit
             $batchName = if ($Config.UseFullKonaBatch) { 'batch_full.txt' } else { 'batch_base.txt' }
             $batchPath = Join-Path $PSScriptRoot $batchName
             Install-PipaKonaBaseDrivers -WindowsRoot "${W}:" -KonaBspDriversDir $Config.KonaBspDir -BatchFile $batchPath
+            if (Get-Command Install-PipaPatchedQcSmmuOffline -ErrorAction SilentlyContinue) {
+                Install-PipaPatchedQcSmmuOffline -WindowsRoot "${W}:" -KonaBspDriversDir $Config.KonaBspDir -WorkDir $workDir
+            }
         } else {
             Write-PipaLog 'No Kona BSP folder selected (base SM8250 drivers skipped!).' 'WARN'
         }

@@ -55,6 +55,8 @@ CONST = {
     "uefi_fallback_sha256": "0dc5bc92d1fd3b11525d9c2fa3c623220a1b9839e2911c45f3fa0e599fabdc6f",
     "driverpack_fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/pipa-driverpack-v1.0.0.zip",
     "driverpack_fallback_sha256": "f3e354eb0991792a99bfbcac1990fec71d15995c2d965e0c43b4b9e973f569da",
+    "pipagpu_release_api": "https://api.github.com/repos/nishant713/woa-pipa-installer/releases/tags/pipagpu-v1.0.0",
+    "pipagpu_fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/pipagpu-v1.0.0/pipagpu.sys",
     "linux_fw_base_url": "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/qcom",
 }
 
@@ -1150,11 +1152,84 @@ def apply_wim_with_progress(wim_path: str, index: int, target_dir: Path, ctx: Ta
     ctx.log("Windows image applied successfully.", "OK")
 
 
-def write_linux_postinstall_script(win_root: Path, has_kona: bool, has_extra: bool, has_dp: bool, run_firstboot: bool) -> Path:
+def write_linux_postinstall_script(
+    win_root: Path,
+    has_kona: bool,
+    has_extra: bool,
+    has_dp: bool,
+    run_firstboot: bool,
+    has_qcsmmu: bool = False,
+) -> Path:
     """Create C:\\pipa\\linux_postinstall.ps1 to install staged drivers via pnputil on first desktop logon."""
     pipa_dir = win_root / "pipa"
     pipa_dir.mkdir(parents=True, exist_ok=True)
     ps_path = pipa_dir / "linux_postinstall.ps1"
+    qcsmmu_block = ""
+    if has_qcsmmu:
+        qcsmmu_block = """
+# 2b. Bind locally patched qcsmmu8250 (service pre-seeded with OFFI[5]=0xFF + pipagpu.sys) to ACPI\\QCOM2509
+$smmuDevReg = 'C:\\pipa\\drivers\\qcsmmu_patched\\qcsmmu_dev.reg'
+if (Test-Path $smmuDevReg) {
+    Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class PipaSmmuBind {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SP_DEVINFO_DATA { public uint cbSize; public Guid ClassGuid; public uint DevInst; public IntPtr Reserved; }
+    [DllImport("setupapi.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+    static extern IntPtr SetupDiGetClassDevsW(IntPtr ClassGuid, string Enumerator, IntPtr hwndParent, uint Flags);
+    [DllImport("setupapi.dll", SetLastError=true)]
+    static extern bool SetupDiEnumDeviceInfo(IntPtr DevInfoSet, uint MemberIndex, ref SP_DEVINFO_DATA DevInfoData);
+    [DllImport("setupapi.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+    static extern bool SetupDiGetDeviceInstanceIdW(IntPtr DevInfoSet, ref SP_DEVINFO_DATA DevInfoData, StringBuilder Id, uint Size, out uint Req);
+    [DllImport("setupapi.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+    static extern bool SetupDiSetDeviceRegistryPropertyW(IntPtr DevInfoSet, ref SP_DEVINFO_DATA DevInfoData, uint Property, byte[] Buffer, uint Size);
+    [DllImport("setupapi.dll", SetLastError=true)]
+    static extern bool SetupDiDestroyDeviceInfoList(IntPtr DevInfoSet);
+    public static string[] BindService(string hwidPrefix, string serviceName) {
+        var found = new System.Collections.Generic.List<string>();
+        IntPtr set = SetupDiGetClassDevsW(IntPtr.Zero, "ACPI", IntPtr.Zero, 0x06u); // PRESENT | ALLCLASSES
+        if (set == new IntPtr(-1)) return found.ToArray();
+        try {
+            byte[] svc = Encoding.Unicode.GetBytes(serviceName + "\\0");
+            byte[] cls = Encoding.Unicode.GetBytes("System\\0");
+            byte[] cgd = Encoding.Unicode.GetBytes("{4d36e97d-e325-11ce-bfc1-08002be10318}\\0");
+            uint idx = 0;
+            while (true) {
+                var dd = new SP_DEVINFO_DATA(); dd.cbSize = (uint)Marshal.SizeOf(dd);
+                if (!SetupDiEnumDeviceInfo(set, idx++, ref dd)) break;
+                var sb = new StringBuilder(512); uint req = 0;
+                if (!SetupDiGetDeviceInstanceIdW(set, ref dd, sb, (uint)sb.Capacity, out req)) continue;
+                string id = sb.ToString();
+                if (!id.StartsWith(hwidPrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                SetupDiSetDeviceRegistryPropertyW(set, ref dd, 4u, svc, (uint)svc.Length); // SPDRP_SERVICE
+                SetupDiSetDeviceRegistryPropertyW(set, ref dd, 7u, cls, (uint)cls.Length); // SPDRP_CLASS
+                SetupDiSetDeviceRegistryPropertyW(set, ref dd, 8u, cgd, (uint)cgd.Length); // SPDRP_CLASSGUID
+                found.Add(id);
+            }
+        } finally {
+            SetupDiDestroyDeviceInfoList(set);
+        }
+        return found.ToArray();
+    }
+}
+'@
+    $mmuIds = [PipaSmmuBind]::BindService('ACPI\\VEN_QCOM&DEV_2509', 'qcsmmu')
+    if (-not $mmuIds -or $mmuIds.Count -eq 0) {
+        $mmuIds = [PipaSmmuBind]::BindService('ACPI\\QCOM2509', 'qcsmmu')
+    }
+    $tpl = Get-Content -LiteralPath $smmuDevReg -Raw -Encoding UTF8
+    foreach ($id in $mmuIds) {
+        $devKey = "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Enum\\$id\\Device Parameters"
+        $tmpReg = Join-Path $env:TEMP ('qcsmmu_' + ($id -replace '[^A-Za-z0-9]','_') + '.reg')
+        [IO.File]::WriteAllText($tmpReg, $tpl.Replace('__DEVKEY__', $devKey), (New-Object Text.UTF8Encoding($false)))
+        reg.exe import $tmpReg
+        Remove-Item -LiteralPath $tmpReg -Force -ErrorAction SilentlyContinue
+        Write-Output "Bound patched qcsmmu8250 to $id"
+    }
+}
+"""
     script = f"""# Generated by woa-pipa-installer (Linux edition)
 # Installs staged Kona BSP + driverpack INF drivers, swaps Wi-Fi BDF, runs firstboot.ps1, and reboots once.
 $ErrorActionPreference = 'Continue'
@@ -1187,7 +1262,7 @@ foreach ($t in $trees) {{
         pnputil /add-driver "$t\\*.inf" /subdirs /install
     }}
 }}
-
+{qcsmmu_block}
 # 3. Swap Wi-Fi BDF (bd_pipa255.elf -> bdwlan.* with backup)
 $bdf = 'C:\\pipa\\bd_pipa255.elf'
 if (Test-Path $bdf) {{
@@ -1387,6 +1462,117 @@ def restore_registry_snapshot(win_root: Path, snapshot_dir: Path, ctx: TaskConte
         raise FileNotFoundError(f"config/ folder not found under {win_root}")
     shutil.copytree(snapshot_dir, cfg, dirs_exist_ok=True)
     ctx.log(f"Restored registry snapshot from {snapshot_dir}", "OK")
+
+
+def fetch_pipagpu_sys(out_dir: Path, ctx: TaskContext) -> Path:
+    """Download open-source boot-start pipagpu.sys from GitHub Release pipagpu-v1.0.0."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dest = out_dir / "pipagpu.sys"
+    dl_url = CONST["pipagpu_fallback_url"]
+    expected_sha = ""
+    try:
+        req = urllib.request.Request(CONST["pipagpu_release_api"], headers={"User-Agent": "woa-pipa-installer"})
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            rel = json.loads(resp.read().decode("utf-8"))
+        assets = rel.get("assets") or []
+        for a in assets:
+            if a.get("name") == "pipagpu.sys":
+                dl_url = a.get("browser_download_url") or dl_url
+                dg = a.get("digest") or ""
+                if dg.startswith("sha256:"):
+                    expected_sha = dg[7:].lower()
+        if not expected_sha:
+            for a in assets:
+                if a.get("name") == "pipagpu.sys.sha256":
+                    sreq = urllib.request.Request(a["browser_download_url"], headers={"User-Agent": "woa-pipa-installer"})
+                    with urllib.request.urlopen(sreq, timeout=20) as sr:
+                        m = re.search(r"([0-9a-fA-F]{64})", sr.read().decode("ascii", errors="ignore"))
+                        if m:
+                            expected_sha = m.group(1).lower()
+    except Exception as exc:
+        ctx.log(f"GitHub release lookup for pipagpu.sys failed ({exc}); trying direct URL.", "WARN")
+
+    if dest.is_file() and expected_sha and sha256_file(dest).lower() == expected_sha:
+        ctx.log(f"Cached pipagpu.sys verified ({expected_sha}).", "OK")
+        return dest
+
+    _download_file(dl_url, dest, ctx, "pipagpu.sys", timeout=60)
+    actual_sha = sha256_file(dest).lower()
+    if expected_sha and actual_sha != expected_sha:
+        dest.unlink(missing_ok=True)
+        raise ValueError(f"pipagpu.sys SHA256 mismatch! Expected {expected_sha}, got {actual_sha}.")
+    ctx.log(f"pipagpu.sys ready ({actual_sha}).", "OK")
+    return dest
+
+
+def install_pipagpu_and_qcsmmu_offline(
+    win_root: Path,
+    kona_drivers_dir: Optional[Path],
+    work_dir: Path,
+    ctx: TaskContext,
+) -> bool:
+    """Install boot-start pipagpu.sys + locally patch/pre-seed Kona BSP qcsmmu8250 (never raw stock)."""
+    if not kona_drivers_dir or not kona_drivers_dir.is_dir():
+        return False
+    smmu_src = _find_ci(kona_drivers_dir, "SOC/SMMU")
+    if not smmu_src or not smmu_src.is_dir():
+        ctx.log("Kona BSP SOC/SMMU not found; skipping GPU SMMU setup.", "WARN")
+        return False
+
+    try:
+        hr = shutil.which("hivexregedit")
+        sys_hive = _find_ci(win_root, "Windows/System32/config/SYSTEM")
+        drv_dir = _find_ci(win_root, "Windows/System32/drivers") or (win_root / "Windows" / "System32" / "drivers")
+        if not hr or not sys_hive:
+            ctx.log("hivexregedit or offline SYSTEM hive missing; skipping GPU SMMU setup.", "WARN")
+            return False
+
+        # 1. Install open-source boot-start pipagpu.sys (Group=Base, Start=0)
+        pipagpu_sys = fetch_pipagpu_sys(work_dir / "pipagpu", ctx)
+        shutil.copy2(pipagpu_sys, drv_dir / "pipagpu.sys")
+        pipagpu_reg = (
+            "Windows Registry Editor Version 5.00\r\n\r\n"
+            "[HKEY_LOCAL_MACHINE\\ControlSet001\\Services\\pipagpu]\r\n"
+            '"Type"=dword:00000001\r\n'
+            '"Start"=dword:00000000\r\n'
+            '"ErrorControl"=dword:00000000\r\n'
+            '"Group"="Base"\r\n'
+            '"ImagePath"=hex(2):53,00,79,00,73,00,74,00,65,00,6d,00,33,00,32,00,5c,00,64,00,72,00,69,00,76,00,65,00,72,00,73,00,5c,00,70,00,69,00,70,00,61,00,67,00,70,00,75,00,2e,00,73,00,79,00,73,00,00,00\r\n'
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".reg", encoding="utf-8", delete=False) as tf:
+            tf.write(pipagpu_reg)
+            tpath = tf.name
+        try:
+            run_cmd([hr, "--merge", "--prefix=HKEY_LOCAL_MACHINE", str(sys_hive), tpath], timeout=30, check=True)
+        finally:
+            os.unlink(tpath)
+        ctx.log("Installed boot-start pipagpu.sys helper (Group=Base, Start=0).", "OK")
+
+        # 2. Locally patch user's Kona BSP SOC/SMMU via tools/patch_qcsmmu.py
+        import sys as _sys
+        tools_dir = str(REPO_ROOT / "tools")
+        if tools_dir not in _sys.path:
+            _sys.path.insert(0, tools_dir)
+        import patch_qcsmmu  # type: ignore
+
+        patched_dir = win_root / "pipa" / "drivers" / "qcsmmu_patched"
+        notes = patch_qcsmmu.patch_smmu_dir(smmu_src, patched_dir, emit_reg=True)
+        for n in notes:
+            ctx.log(f"  qcsmmu: {n}", "INFO")
+
+        shutil.copy2(patched_dir / "qcsmmu8250.sys", drv_dir / "qcsmmu8250.sys")
+        smmc = _find_ci(patched_dir, "SMMC.bin")
+        if smmc and smmc.is_file():
+            shutil.copy2(smmc, drv_dir / "SMMC.bin")
+
+        svc_reg = patched_dir / "qcsmmu_service.reg"
+        run_cmd([hr, "--merge", "--prefix=HKEY_LOCAL_MACHINE", str(sys_hive), str(svc_reg)], timeout=30, check=True)
+        ctx.log("Pre-seeded patched qcsmmu8250 service (OFFI[5]=0xFF); first-boot script will bind ACPI\\QCOM2509.", "OK")
+        return True
+    except Exception as exc:
+        ctx.log(f"GPU SMMU auto-setup skipped: {exc}", "WARN")
+        ctx.log("DO NOT install stock unpatched qcsmmu8250 manually (writes 0x3DA6008 and hangs pipa).", "WARN")
+        return False
 
 
 def stage_driverpack_and_kona(
@@ -1768,9 +1954,10 @@ def run_full_install(cfg: dict, ctx: TaskContext) -> None:
                 has_kona, has_extra, has_dp = stage_driverpack_and_kona(
                     win_mnt, dp_dir, kona_dir, extra_dir, bool(cfg.get("use_full_kona", True)), work_dir, ctx
                 )
+                has_qcsmmu = install_pipagpu_and_qcsmmu_offline(win_mnt, kona_dir, work_dir, ctx)
                 deploy_firmware_offline(win_mnt, fw_dir, ctx)
                 auto_fb = bool(cfg.get("auto_firstboot", True))
-                write_linux_postinstall_script(win_mnt, has_kona, has_extra, has_dp, auto_fb)
+                write_linux_postinstall_script(win_mnt, has_kona, has_extra, has_dp, auto_fb, has_qcsmmu=has_qcsmmu)
                 write_unattend_xml(
                     win_mnt / "Windows" / "Panther" / "unattend.xml",
                     username=cfg["username"],

@@ -23,6 +23,7 @@ $CoreDir = Join-Path $InstallerRoot 'core'
 . (Join-Path $CoreDir 'PipaFirmware.ps1')
 . (Join-Path $CoreDir 'PipaUefi.ps1')
 . (Join-Path $CoreDir 'PipaPartition.ps1')
+. (Join-Path $CoreDir 'PipaSmmu.ps1')
 . (Join-Path $CoreDir 'PipaDeploy.ps1')
 
 if ($SelfCheck) {
@@ -385,7 +386,7 @@ $script:WimEditions = @()
                   <Button x:Name="BtnFetchRec" Grid.Column="2" Content="Download" Style="{StaticResource SecBtn}" Margin="0,0,6,0" ToolTip="Download TWRP recovery image for pipa"/>
                   <Button x:Name="BtnBrowseRec" Grid.Column="3" Content="Browse..." Style="{StaticResource SecBtn}"/>
                 </Grid>
-                <TextBlock Text="Note: qciommu/qcsmmu patches and qcpep8250 are not included in driverpack; add them in Extra Drivers if your build requires them."
+                <TextBlock Text="Note: GPU SMMU (qcsmmu8250) is patched locally from Kona BSP (OFFI[5]=0xFF + skip-0xFF guard) and paired with boot-start pipagpu.sys. qcpep8250 is not in driverpack; add it in Extra Drivers if needed."
                            FontSize="11" Foreground="#7C8BA1" Margin="150,2,0,0" TextWrapping="Wrap"/>
               </StackPanel>
             </Border>
@@ -780,6 +781,7 @@ function Start-PipaTask {
             . (Join-Path $CoreDir 'PipaFirmware.ps1')
             . (Join-Path $CoreDir 'PipaUefi.ps1')
             . (Join-Path $CoreDir 'PipaPartition.ps1')
+            . (Join-Path $CoreDir 'PipaSmmu.ps1')
             . (Join-Path $CoreDir 'PipaDeploy.ps1')
 
             $script:PipaLogFile = $LogFile

@@ -28,8 +28,10 @@ Bluetooth\BTFMUART
 Bluetooth\AddVSCRegistry
 USBHost
 
-# Intentionally NOT included here (supply via Extra / qcpep8250 if needed):
+# Intentionally NOT included here (supply via Extra / handled separately):
 #   - Graphics\DXKM  (replaced by pipa Adreno 650 driver in driverpack)
-#   - SOC\IOMMU / SOC\SMMU  (DO NOT install stock unpatched qcsmmu8250: writes 0x3DA6008 and hard-hangs
-#                            pipa with CLOCK_WATCHDOG_TIMEOUT; use tools/patch_gpu_dep.py to trim GPU0._DEP)
+#   - SOC\IOMMU      (not required with GPU0._DEP trimmed in Mu-pipa.img)
+#   - SOC\SMMU       (NEVER inject raw unpatched qcsmmu8250: writes 0x3DA6008 and hard-hangs pipa
+#                     with CLOCK_WATCHDOG_TIMEOUT; installers patch it locally via core/PipaSmmu.ps1
+#                     or tools/patch_qcsmmu.py and pair it with boot-start pipagpu.sys)
 #   - SOC\PowerManagement   (replaced by open-source QualcommPEP qcpep8250 build)

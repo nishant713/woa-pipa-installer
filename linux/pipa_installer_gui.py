@@ -908,8 +908,9 @@ def launch_gui() -> int:
             fw = Path(self.v_fw.get().strip() or (w / "firmware"))
             def op(wmnt: Path, ctx: core.TaskContext) -> None:
                 hk, he, hd = core.stage_driverpack_and_kona(wmnt, dp, kona, extra, self.v_fullkona.get(), w, ctx)
+                hs = core.install_pipagpu_and_qcsmmu_offline(wmnt, kona, w, ctx)
                 core.deploy_firmware_offline(wmnt, fw, ctx)
-                core.write_linux_postinstall_script(wmnt, hk, he, hd, self.v_autofb.get())
+                core.write_linux_postinstall_script(wmnt, hk, he, hd, self.v_autofb.get(), has_qcsmmu=hs)
             self._mount_win_and_run("Stage driverpack + Firmware (with snapshot)", op)
 
         def _tool_undo_reg(self) -> None:

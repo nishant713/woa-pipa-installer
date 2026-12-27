@@ -76,13 +76,16 @@
 | `core/PipaFirmware.ps1` | FAT12/16/32 extractor (`modem_a`/`bluetooth_a` images or disk), `/vendor/firmware` + `persist` adb pull, `linux-firmware` fetch, exact-path deploy, Wi-Fi BDF swap |
 | `core/PipaUefi.ps1` | Auto-download/SHA256-verify `Mu-pipa.img`, local WSL2 Mu-Silicium builder, image validator, `fastboot boot`, guarded `boot_a` flash/restore |
 | `core/PipaPartition.ps1` | Auto TWRP recovery download/temporary boot + safe 4096-byte aligned GPT partitioning (`Auto`, `WindowsOnly`, `DualBoot`, `Skip`) with GPT backup |
+| `core/PipaSmmu.ps1` | Downloads boot-start `pipagpu.sys` helper and locally patches Kona BSP `SOC\SMMU` (`OFFI[5]=0xFF` + skip-`0xFF` guard, PE checksum) |
 | `core/PipaDeploy.ps1` | Format, DISM apply with live `%`, `unattend.xml` + optional auto-`firstboot.ps1`, offline registry, `bcdboot`/`bcdedit`, Kona BSP + `driverpack` injection (`HKLM\PIPAOFF`), KDNET toggle, log collector |
+| `drivers/pipagpu/pipagpu.c` | Minimal open-source boot-start CX/SMMU clock helper (`Group=Base`, `Start=0`) built cleanly via GitHub Actions (`build-pipagpu.yml`) |
+| `tools/patch_qcsmmu.py` | Local zero-redistribution `qcsmmu8250` patcher used by the Linux installer (mirrors `core/PipaSmmu.ps1`) |
 | `linux/launch-pipa-installer.sh` | Linux launcher with distro dependency check and display-preserving `sudo -E`/`pkexec` elevation |
 | `linux/pipa_installer_gui.py` | Dark-themed `tkinter`/`ttk` 4-tab Linux GUI with live device pills, typed confirm dialogs & `--self-check` |
 | `linux/pipa_core.py` | Linux backend matching the 11-step pipeline (`wimlib-imagex`, `mkfs`, `hivexregedit`, FAT12/16/32 extractor, `linux_postinstall.ps1` staging) |
 | `linux/pipa_bcd.py` | Pure-Python GPT GUID parser + offline Windows 11 ARM64 BCD/EFI builder (`BCD-Template` + `hivexregedit`) |
 | `core/msc_sda.sh` | TWRP USB mass storage gadget script (whole `/dev/block/sda`, keeps `adb`) |
-| `core/batch_full.txt` | Core Kona BSP + I2C/SPI/UART/PCIe/WLAN/BT/USBHost driver list (excludes conflicting DXKM/SMMU/PEP) |
+| `core/batch_full.txt` | Core Kona BSP + I2C/SPI/UART/PCIe/WLAN/BT/USBHost driver list (excludes conflicting DXKM/PEP and raw stock SMMU/IOMMU) |
 | `core/batch_base.txt` | Minimal known-good Kona BSP base driver list |
 | `extract-firmware.ps1` | Standalone firmware extraction script |
 | `fatlist.py` | Standalone FAT image lister |
@@ -129,11 +132,17 @@ Checks enforced automatically by `Package-DriverPackRelease.ps1`:
 - [ ] Explicit `-DbyVenusLicenseAck` required when `sys\dbyvenus.sys` is present.
 - [ ] Test the packaged `driverpack` end-to-end on a clean Windows 11 22621 ARM64 install before tagging a public release.
 
-## Clean-Install GPU Note (`GPU0._DEP` & `qcsmmu8250`)
+## Clean-Install GPU Notes (`GPU0._DEP`, `pipagpu.sys` & `qcsmmu8250`)
 
 - **Do NOT install stock unpatched `qcsmmu8250` from the Kona BSP.** On `pipa`, it writes to `0x3DA6008` and hard-hangs the CPU (`CLOCK_WATCHDOG_TIMEOUT`).
-- The published `v1.0.0` **`Mu-pipa.img`** (auto-downloaded by both Windows & Linux installers) has already been patched with **[`tools/patch_gpu_dep.py`](tools/patch_gpu_dep.py)** (`--strict-pep-scm --also-qwln-usba`):
-  - `GPU0._DEP` trimmed strictly to `{PEP0, SCM0}` (drops `MMU0`, `MMU1`, `IMM0`, `IMM1`, `PMIC`, `PILC`, `RPEN`, `TREE`) so `ACPI\VEN_QCOM&DEV_253A` enumerates without patched `qcsmmu`/`qciommu`/`qcpil`/`QcTrEE`.
+- **Automatic clean-install SMMU routing (no proprietary redistribution):**
+  - `Adreno650.sys` requires firmware/SMMU routes for `SID 0` (GPU) and `SID 5` (GMU) on `0x03DA0000`.
+  - Both Windows (`core/PipaSmmu.ps1`) and Linux (`linux/pipa_core.py` + `tools/patch_qcsmmu.py`) installers automatically:
+    1. Install the minimal open-source boot-start **`pipagpu.sys`** helper (`drivers/pipagpu/pipagpu.c`, built by GitHub Actions into release `pipagpu-v1.0.0`, `Group=Base`, `Start=0`) to power the Adreno CX domain and GPU SMMU clock vote before `qcsmmu8250` starts.
+    2. Locally patch the user's downloaded Kona BSP `SOC\SMMU` (strictly byte-verified): sets `Parameters\1\OFFI` byte 5 `0x06 → 0xFF`, guards `SetPrrBase` (`0x12ec0`) and `WriteImplDef1` (`0x11ff8`) in `qcsmmu8250.sys` to skip `OFFI[5] == 0xFF` (avoiding the `0xBE` bugcheck on `0x3DFF008`), strips the stale Authenticode trailer, and recomputes PE `CheckSum`.
+    3. On Windows, injects the patched copy offline via `DISM /ForceUnsigned`. On Linux, pre-seeds the `qcsmmu` service via `hivexregedit` and binds `ACPI\QCOM2509` (`MMU0`/`MMU1`) on first boot in `linux_postinstall.ps1`.
+- The published `v1.0.0` **`Mu-pipa.img`** (auto-downloaded by both Windows & Linux installers) has also been patched with **[`tools/patch_gpu_dep.py`](tools/patch_gpu_dep.py)** (`--strict-pep-scm --also-qwln-usba`):
+  - `GPU0._DEP` trimmed strictly to `{PEP0, SCM0}` (drops `MMU0`, `MMU1`, `IMM0`, `IMM1`, `PMIC`, `PILC`, `RPEN`, `TREE`) so `ACPI\VEN_QCOM&DEV_253A` enumerates cleanly.
   - `QWLN._DEP` (`MMU0` → `PEP0`) and `USBA._DEP` (`IMM0` → `PEP0`) trimmed as well.
 - Local WSL2 builds in **Firmware & UEFI** apply the same patch automatically. To patch a custom `DSDT.aml` or `Mu-pipa.img` manually:
   ```bash

@@ -61,8 +61,9 @@ jobs:
           subprocess.run(["bash", "-n", "linux/launch-pipa-installer.sh"], check=True)
           print(f"[OK] {len(xaml_names)} XAML controls, confirm modal, unattend.xml, msc_sda.sh, launch-pipa-installer.sh")
           PY
-          python3 -m py_compile tools/audit_driverpack.py tools/patch_gpu_dep.py fatlist.py linux/pipa_bcd.py linux/pipa_core.py linux/pipa_installer_gui.py
+          python3 -m py_compile tools/audit_driverpack.py tools/patch_gpu_dep.py tools/patch_qcsmmu.py fatlist.py linux/pipa_bcd.py linux/pipa_core.py linux/pipa_installer_gui.py
           python3 tools/patch_gpu_dep.py --self-check
+          python3 tools/patch_qcsmmu.py --self-check
           python3 linux/pipa_installer_gui.py --self-check
 
       - name: Compile embedded C# PipaFatReader
@@ -95,7 +96,11 @@ jobs:
       - name: Parse all PowerShell scripts with Windows PowerShell 5.1 AST
         shell: powershell
         run: |
-          $files = Get-ChildItem -Recurse -Filter '*.ps1'
+          $tmpPost = Join-Path $env:RUNNER_TEMP 'postinstall_check'
+          New-Item -ItemType Directory -Force $tmpPost | Out-Null
+          python -c "import sys; from pathlib import Path; sys.path.insert(0, 'linux'); import pipa_core; pipa_core.write_linux_postinstall_script(Path(sys.argv[1]), True, True, True, True, has_qcsmmu=True)" "$tmpPost"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to generate linux_postinstall.ps1 for AST check' }
+          $files = @(Get-ChildItem -Recurse -Filter '*.ps1') + @(Get-Item (Join-Path $tmpPost 'pipa\linux_postinstall.ps1'))
           $failed = $false
           foreach ($f in $files) {
               $tokens = $null; $errs = $null
