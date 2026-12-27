@@ -1,39 +1,51 @@
-# Xiaomi Pad 6 (`pipa`) — One-Click Windows 11 ARM64 Installer
+# Xiaomi Pad 6 (`pipa`) — One-Click Windows 11 ARM64 Installer (Windows & Linux)
 
-Double-click **[`Launch-PipaInstaller.cmd`](Launch-PipaInstaller.cmd)** on a Windows 10/11 PC to launch the dark Fluent-style WPF GUI installer for **Xiaomi Pad 6 (`pipa`, Snapdragon 870 / SM8250-AC)**.
+- **Windows host:** double-click **[`Launch-PipaInstaller.cmd`](Launch-PipaInstaller.cmd)** (stock PowerShell 5.1 + WPF, auto-elevates via UAC).
+- **Linux host:** run **`./linux/launch-pipa-installer.sh`** (dark-themed Python 3 + `tkinter` GUI with auto dependency check & `sudo -E` elevation).
 
-> **Zero extra runtimes required:** runs on stock Windows PowerShell 5.1 + WPF (.NET Framework 4.x). Auto-elevates via UAC and unblocks downloaded scripts automatically.
-> **Clean redistribution:** proprietary Qualcomm UEFI binaries and tablet firmware are never bundled — UEFI is built locally in WSL2 ([`woa-pipa-v2/uefi/BUILD.md`](https://github.com/nishant713/woa-pipa-v2/blob/main/uefi/BUILD.md)), Kona BSP downloads directly from [WOA-Project](https://github.com/WOA-Project/windows_silicon_qcom_kona), and tablet-specific firmware is extracted from your own device's partitions.
+> **Clean redistribution:** proprietary tablet firmware is never bundled and is extracted from your own device's partitions. Kona BSP downloads directly from [WOA-Project](https://github.com/WOA-Project/windows_silicon_qcom_kona). The verified **`pipa-driverpack-v1.0.0.zip`**, **`boot_partitions.img`** (TWRP), and **`Mu-pipa.img`** (latest UEFI) assets are automatically downloaded and SHA256-verified from this repo's [GitHub Releases](https://github.com/nishant713/woa-pipa-installer/releases/latest).
 
 ## Quick Start (Only Prerequisite: Unlocked Bootloader)
 
+### Windows
 1. Connect your **unlocked Xiaomi Pad 6 (`pipa`)** via USB in **fastboot**, **Android (USB debugging on)**, or **TWRP recovery**.
    - **Important:** If Windows prompts *"You must initialize a disk before Logical Disk Manager can access it"*, always click **CANCEL**.
 2. Double-click **`Launch-PipaInstaller.cmd`**.
 3. In the **One-Click Install** tab:
    - Select your **Windows 11 ARM64** `.iso` / `.wim` / `.esd` (build `22621` Pro recommended).
    - Enter your local Windows **username and password**.
-   - Pick your **Storage Layout**:
-     - **Auto** *(default)* — keeps existing `esp`/`win` partitions if present; otherwise replaces Android `userdata` with `esp` (`1 GiB`) + `win` (remaining space).
-     - **Dual Boot** — shrinks Android `userdata` (formats data), creates `esp` (`1 GiB`) + `win` (`Win GiB`, min `32 GiB`, keeps at least `16 GiB` for Android).
-     - **Windows Only** — replaces `userdata` with `esp` (`1 GiB`) + `win` (full space).
-     - **Skip** — leaves partitions untouched.
-   - *(Everything else is automatic!)* If missing, the installer automatically downloads **`platform-tools`**, the latest **`pipa-driverpack`** release (`v1.0.0`), **`WOA-Project Kona BSP`**, and a **TWRP recovery image** (temporary `fastboot boot` only — `boot_a`/`boot_b` are never overwritten by TWRP).
-   - Optional: select **`Mu-pipa.img`** (or build it locally in **Firmware & UEFI → Build Mu-pipa.img in WSL2**), or supply **Extra / `qcpep8250`** / a custom tested **TWRP `.img`**.
-4. Click **One-Click Install Windows 11**, type **`YES`** to confirm partitioning & formatting, and let the 11-step pipeline run:
-   1. Validate Windows 11 ARM64 image
-   2. Pull Android `/vendor/firmware` & `persist` sensors (pre-wipe, if in Android)
-   3. Auto-download & temporarily boot TWRP recovery (`fastboot boot`)
-   4. MD5-verified backup of all `≤ 512 MiB` partitions + GPT backup
-   5. Extract `modem_a`/`bluetooth_a` firmware + download `a650_gmu.bin`/`a650_sqe.fw`
-   6. Auto-partition `/dev/block/sda` (4096-byte & 1 MiB aligned)
-   7. Export whole UFS LUN0 over USB Mass Storage (`msc_sda.sh`)
-   8. Format `esp` (FAT32) & `win` (NTFS)
-   9. Apply Windows 11 ARM64 image (DISM with live `%`)
-   10. Configure `unattend.xml`, registry, BCD, Kona BSP (`batch_full.txt`), `driverpack`, firmware & Wi-Fi BDF swap
-   11. Boot UEFI (`fastboot boot Mu-pipa.img`, or guarded `boot_a` flash if opted in with typed `FLASH`)
+   - Pick your **Storage Layout** (`Auto`, `Dual Boot`, `Windows Only`, or `Skip`).
+   - *(Everything else is automatic!)* If missing, the installer automatically downloads **`platform-tools`**, **`pipa-driverpack`** (`v1.0.0`), **`WOA-Project Kona BSP`**, **`boot_partitions.img`** (TWRP, temporary `fastboot boot` only), and **`Mu-pipa.img`** (latest UEFI). You can still override any of them with **Browse...** or build a custom UEFI in **Firmware & UEFI → Build Mu-pipa.img in WSL2**.
+4. Click **One-Click Install Windows 11**, type **`YES`** to confirm partitioning & formatting, and let the 11-step pipeline run.
 
-> **Verified recovery bundled in Releases:** the installer automatically downloads and SHA256-verifies the known-working `boot_partitions.img` (`v1.0.0`, `76.9 MiB`) from this repo's GitHub Releases. You can still override it anytime with a custom `.img` via **Browse...**.
+### Linux
+1. Install host packages (the launcher checks and prints the exact command for your distro if anything is missing):
+   - **Debian / Ubuntu:** `sudo apt-get update && sudo apt-get install -y python3-tk android-sdk-platform-tools wimtools dosfstools ntfs-3g libhivex-bin gdisk parted p7zip-full`
+   - **Fedora:** `sudo dnf install -y python3-tkinter android-tools wimlib-utils dosfstools ntfs-3g hivex gdisk parted p7zip`
+   - **Arch Linux:** `sudo pacman -S --needed tk android-tools wimlib dosfstools ntfs-3g hivex gptfdisk parted p7zip`
+2. Connect your **unlocked Xiaomi Pad 6 (`pipa`)** in **fastboot**, **Android (USB debugging on)**, or **TWRP recovery**.
+3. Run:
+   ```bash
+   chmod +x linux/launch-pipa-installer.sh
+   ./linux/launch-pipa-installer.sh
+   ```
+4. Select your **Windows 11 ARM64** `.iso` / `.wim` / `.esd`, enter your **username & password**, choose **Storage Layout**, and click **One-Click Install Windows 11** (type **`YES`** to confirm).
+   - Because Linux has no `dism /Add-Driver`, the Linux edition builds `<ESP>\EFI\Microsoft\Boot\BCD` offline via `hivexregedit`, merges `driverpack/sys/*.reg` into `SYSTEM`, deploys all firmware to exact driver paths, stages Kona BSP + `driverpack/inf/` into `C:\pipa\drivers\`, and runs **`C:\pipa\linux_postinstall.ps1`** automatically on first Windows desktop logon (`certutil` + `pnputil /add-driver ... /subdirs /install` + Wi-Fi BDF swap + `firstboot.ps1` + single reboot).
+
+### 11-Step Pipeline (Windows & Linux)
+1. Validate Windows 11 ARM64 image
+2. Pull Android `/vendor/firmware` & `persist` sensors (pre-wipe, if in Android)
+3. Auto-download & temporarily boot TWRP recovery (`fastboot boot boot_partitions.img`)
+4. MD5-verified backup of all `<= 512 MiB` partitions + GPT backup
+5. Extract `modem_a`/`bluetooth_a` firmware + download `a650_gmu.bin`/`a650_sqe.fw`
+6. Auto-partition `/dev/block/sda` (4096-byte & 1 MiB aligned)
+7. Export whole UFS LUN0 over USB Mass Storage (`core/msc_sda.sh`)
+8. Format `esp` (FAT32) & `win` (NTFS)
+9. Apply Windows 11 ARM64 image (`dism` on Windows / `wimlib-imagex` on Linux, live `%`)
+10. Configure `unattend.xml`, offline registry, BCD, Kona BSP (`batch_full.txt`), `driverpack`, firmware & Wi-Fi BDF swap
+11. Auto-download & boot verified **`Mu-pipa.img`** (`fastboot boot`, or guarded `boot_a` flash if opted in with typed `FLASH`)
+
+> **Verified release assets (`v1.0.0`):** `pipa-driverpack-v1.0.0.zip`, `boot_partitions.img` (`76.9 MiB` TWRP), and `Mu-pipa.img` (`2.1 MiB` latest UEFI) are all SHA256-verified automatically on download.
 
 ## Hardware Coverage (Target Full Stack)
 
@@ -57,14 +69,18 @@ Double-click **[`Launch-PipaInstaller.cmd`](Launch-PipaInstaller.cmd)** on a Win
 
 | File | Purpose |
 |---|---|
-| `Launch-PipaInstaller.cmd` | Double-click UAC-elevating launcher (`-NoProfile -ExecutionPolicy Bypass -STA`) |
+| `Launch-PipaInstaller.cmd` | Double-click UAC-elevating Windows launcher (`-NoProfile -ExecutionPolicy Bypass -STA`) |
 | `PipaInstaller.ps1` | Non-blocking dark WPF GUI (runspace + `DispatcherTimer`, 4 tabs, typed confirm modals) |
 | `core/PipaCommon.ps1` | Platform-tools/Kona BSP/release downloaders, adb/fastboot/4096-byte GPT disk checks, `diskpart`, registry snapshots |
 | `core/PipaBackup.ps1` | Read-only partition table dump + MD5-verified backup (`≤ 512 MiB`, incl. `boot_a`, `modem_a`, `bluetooth_a`, `persist`) |
 | `core/PipaFirmware.ps1` | FAT12/16/32 extractor (`modem_a`/`bluetooth_a` images or disk), `/vendor/firmware` + `persist` adb pull, `linux-firmware` fetch, exact-path deploy, Wi-Fi BDF swap |
-| `core/PipaUefi.ps1` | Local WSL2 Mu-Silicium builder (`fb4efb37` + `0001-pipa-fix-boot-ram-manager.patch` + `pipa_k` ACPI), image validator, `fastboot boot`, guarded `boot_a` flash/restore |
+| `core/PipaUefi.ps1` | Auto-download/SHA256-verify `Mu-pipa.img`, local WSL2 Mu-Silicium builder, image validator, `fastboot boot`, guarded `boot_a` flash/restore |
 | `core/PipaPartition.ps1` | Auto TWRP recovery download/temporary boot + safe 4096-byte aligned GPT partitioning (`Auto`, `WindowsOnly`, `DualBoot`, `Skip`) with GPT backup |
 | `core/PipaDeploy.ps1` | Format, DISM apply with live `%`, `unattend.xml` + optional auto-`firstboot.ps1`, offline registry, `bcdboot`/`bcdedit`, Kona BSP + `driverpack` injection (`HKLM\PIPAOFF`), KDNET toggle, log collector |
+| `linux/launch-pipa-installer.sh` | Linux launcher with distro dependency check and display-preserving `sudo -E`/`pkexec` elevation |
+| `linux/pipa_installer_gui.py` | Dark-themed `tkinter`/`ttk` 4-tab Linux GUI with live device pills, typed confirm dialogs & `--self-check` |
+| `linux/pipa_core.py` | Linux backend matching the 11-step pipeline (`wimlib-imagex`, `mkfs`, `hivexregedit`, FAT12/16/32 extractor, `linux_postinstall.ps1` staging) |
+| `linux/pipa_bcd.py` | Pure-Python GPT GUID parser + offline Windows 11 ARM64 BCD/EFI builder (`BCD-Template` + `hivexregedit`) |
 | `core/msc_sda.sh` | TWRP USB mass storage gadget script (whole `/dev/block/sda`, keeps `adb`) |
 | `core/batch_full.txt` | Core Kona BSP + I2C/SPI/UART/PCIe/WLAN/BT/USBHost driver list (excludes conflicting DXKM/SMMU/PEP) |
 | `core/batch_base.txt` | Minimal known-good Kona BSP base driver list |

@@ -153,6 +153,73 @@ function Test-PipaUefiImage {
     }
 }
 
+function Get-PipaUefiImage {
+    param(
+        [Parameter(Mandatory)][string]$OutDir,
+        [string]$CustomImagePath = ''
+    )
+    if ($CustomImagePath -and (Test-Path -LiteralPath $CustomImagePath)) {
+        $info = Test-PipaUefiImage -ImagePath $CustomImagePath
+        Write-PipaLog "Using local UEFI image: $($info.Path) ($($info.SizeMiB) MiB, MD5 $($info.Md5))" 'OK'
+        return $info.Path
+    }
+
+    New-Item -ItemType Directory -Force $OutDir | Out-Null
+    $cached = Join-Path $OutDir 'Mu-pipa.img'
+    if ((Test-Path -LiteralPath $cached) -and ((Get-Item -LiteralPath $cached).Length -gt 524288)) {
+        $info = Test-PipaUefiImage -ImagePath $cached
+        if ($info.IsAndroidImg) {
+            Write-PipaLog "Using cached UEFI image: $cached ($($info.SizeMiB) MiB, SHA256 $($info.Sha256))" 'OK'
+            return $cached
+        }
+    }
+
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $headers = @{ 'User-Agent' = 'woa-pipa-installer' }
+    $downloadUrl = $null
+    $expectedSha = $null
+
+    # 1. Prefer the latest Mu-pipa.img / *uefi*.img asset attached to woa-pipa-installer GitHub Releases
+    try {
+        $rel = Invoke-RestMethod -Uri $script:PIPA_CONST.InstallerReleaseApi -Headers $headers -TimeoutSec 20
+        $asset = @($rel.assets) | Where-Object { $_.name -match '(Mu-pipa|uefi).*\.img$' } | Select-Object -First 1
+        if ($asset) {
+            $downloadUrl = $asset.browser_download_url
+            if ($asset.PSObject.Properties['digest'] -and $asset.digest -match '^sha256:([0-9a-fA-F]{64})$') {
+                $expectedSha = $Matches[1].ToLowerInvariant()
+            }
+            Write-PipaLog "Found verified UEFI asset in GitHub Releases ($($rel.tag_name)): $($asset.name)" 'INFO'
+        }
+    } catch {}
+
+    # 2. Fall back to the pinned known-working v1.0.0 Mu-pipa.img release asset
+    if (-not $downloadUrl) {
+        $downloadUrl = $script:PIPA_CONST.PipaUefiFallbackUrl
+        $expectedSha = $script:PIPA_CONST.PipaUefiFallbackSha256
+        Write-PipaLog 'Using pinned v1.0.0 Mu-pipa.img release asset...' 'INFO'
+    }
+
+    Write-PipaLog 'Downloading latest Mu-pipa.img from GitHub Releases...' 'STEP'
+    Set-PipaProgress 15 'Downloading Mu-pipa.img...'
+    $tmpPath = "$cached.part"
+    try {
+        Invoke-WebRequest -Uri $downloadUrl -OutFile $tmpPath -Headers $headers -UseBasicParsing -TimeoutSec 180
+        $info = Test-PipaUefiImage -ImagePath $tmpPath
+        if (-not $info.IsAndroidImg) {
+            throw 'Downloaded UEFI image does not have a valid ANDROID! boot image header.'
+        }
+        if ($expectedSha -and ($info.Sha256 -ne $expectedSha)) {
+            throw "Mu-pipa.img SHA256 mismatch! Expected $expectedSha, got $($info.Sha256)."
+        }
+        Move-Item -LiteralPath $tmpPath -Destination $cached -Force
+        Write-PipaLog "UEFI ready & verified: $cached ($($info.SizeMiB) MiB, SHA256 $($info.Sha256))" 'OK'
+        Set-PipaProgress 100 'Mu-pipa.img ready'
+        return $cached
+    } finally {
+        Remove-Item -LiteralPath $tmpPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Wait-ForFastboot {
     param(
         [Parameter(Mandatory)][string]$FastbootPath,

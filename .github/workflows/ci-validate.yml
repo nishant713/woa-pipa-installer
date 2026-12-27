@@ -55,9 +55,14 @@ jobs:
           msc = open("core/msc_sda.sh", "rb").read()
           assert b"\r\n" not in msc, "core/msc_sda.sh must use LF endings"
           subprocess.run(["bash", "-n", "core/msc_sda.sh"], check=True)
-          print(f"[OK] {len(xaml_names)} XAML controls, confirm modal, unattend.xml, msc_sda.sh")
+
+          sh_linux = open("linux/launch-pipa-installer.sh", "rb").read()
+          assert b"\r\n" not in sh_linux, "linux/launch-pipa-installer.sh must use LF endings"
+          subprocess.run(["bash", "-n", "linux/launch-pipa-installer.sh"], check=True)
+          print(f"[OK] {len(xaml_names)} XAML controls, confirm modal, unattend.xml, msc_sda.sh, launch-pipa-installer.sh")
           PY
-          python3 -m py_compile tools/audit_driverpack.py fatlist.py
+          python3 -m py_compile tools/audit_driverpack.py fatlist.py linux/pipa_bcd.py linux/pipa_core.py linux/pipa_installer_gui.py
+          python3 linux/pipa_installer_gui.py --self-check
 
       - name: Compile embedded C# PipaFatReader
         run: |

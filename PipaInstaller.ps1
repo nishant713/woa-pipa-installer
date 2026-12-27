@@ -366,10 +366,12 @@ $script:WimEditions = @()
                     <ColumnDefinition Width="150"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
                   <TextBlock Text="UEFI Image (.img):" Foreground="#9AA7BA" VerticalAlignment="Center"/>
-                  <TextBox x:Name="TxtUefiImg" Grid.Column="1" Margin="0,0,8,0" ToolTip="Mu-pipa.img (built locally via Firmware &amp; UEFI tab)"/>
-                  <Button x:Name="BtnBrowseUefi" Grid.Column="2" Content="Browse..." Style="{StaticResource SecBtn}"/>
+                  <TextBox x:Name="TxtUefiImg" Grid.Column="1" Margin="0,0,8,0" ToolTip="Leave blank to auto-download latest Mu-pipa.img from GitHub Releases (or build in Firmware &amp; UEFI tab)"/>
+                  <Button x:Name="BtnFetchUefi" Grid.Column="2" Content="Download" Style="{StaticResource SecBtn}" Margin="0,0,6,0" ToolTip="Download latest verified Mu-pipa.img from GitHub Releases"/>
+                  <Button x:Name="BtnBrowseUefi" Grid.Column="3" Content="Browse..." Style="{StaticResource SecBtn}"/>
                 </Grid>
                 <Grid Margin="0,0,0,4">
                   <Grid.ColumnDefinitions>
@@ -627,14 +629,14 @@ $ctrlNames = @(
     'ViewInstall','ViewFirmware','ViewTools','ViewLog',
     'BtnGetPt','TxtWinSource','BtnBrowseWin','CmbEdition','BtnScanWim',
     'TxtDriverPack','BtnFetchDp','BtnBrowseDp','TxtKonaBsp','BtnFetchKona','BtnBrowseKona','TxtExtraDrv','BtnBrowseExtra',
-    'TxtFwDir','BtnBrowseFw','TxtUefiImg','BtnBrowseUefi','TxtRecImg','BtnFetchRec','BtnBrowseRec',
+    'TxtFwDir','BtnBrowseFw','TxtUefiImg','BtnFetchUefi','BtnBrowseUefi','TxtRecImg','BtnFetchRec','BtnBrowseRec',
     'TxtUser','PwdBox','TxtPcName','TxtTimeZone','ChkAutoLogon','ChkAutoFirstBoot','ChkEnableKdnet',
     'TxtWorkDir','BtnBrowseWork','ChkDoBackup','ChkDoExtractFw','ChkDownloadGpuFw','ChkFullKona','ChkCustomLayout',
     'RbPartAuto','RbPartWinOnly','RbPartDual','TxtDualWinGiB','RbPartSkip',
     'RbSafeBoot','RbFlashBootA','RbNoBoot','TxtPreflightHint','BtnCancelTask','BtnStartInstall',
     'BtnBackupOnly','BtnPullVendor','BtnExtractFromBk','BtnDlGpuFw','BtnCheckFw','LstFirmware',
     'TxtV2Dir','BtnBrowseV2','RbUefiRel','RbUefiDbg','BtnBuildUefi',
-    'BtnToolBootTwrp','BtnToolPart','BtnToolBootTwrp','BtnToolPart','BtnToolMsc','BtnToolUpdateDp','BtnToolUndoReg','BtnToolWifiBdf','BtnToolKdOn','BtnToolKdOff','BtnToolLogs',
+    'BtnToolBootTwrp','BtnToolPart','BtnToolMsc','BtnToolUpdateDp','BtnToolUndoReg','BtnToolWifiBdf','BtnToolKdOn','BtnToolKdOff','BtnToolLogs',
     'BtnToolSafeBoot','BtnToolFlashA','BtnToolRestoreA',
     'BtnCopyLog','BtnOpenLogs','BtnClearLog','TxtLog',
     'TxtStatus','ProgBar','TxtElapsed'
@@ -726,7 +728,7 @@ function Append-GuiLog([string]$Line) {
 function Set-BusyState([bool]$Busy) {
     $C.BtnStartInstall.IsEnabled = -not $Busy
     $C.BtnCancelTask.IsEnabled = $Busy
-    foreach ($b in @('BtnGetPt','BtnFetchDp','BtnFetchKona','BtnFetchRec','BtnBackupOnly','BtnPullVendor','BtnExtractFromBk','BtnDlGpuFw','BtnBuildUefi',
+    foreach ($b in @('BtnGetPt','BtnFetchDp','BtnFetchKona','BtnFetchUefi','BtnFetchRec','BtnBackupOnly','BtnPullVendor','BtnExtractFromBk','BtnDlGpuFw','BtnBuildUefi',
                      'BtnToolMsc','BtnToolUpdateDp','BtnToolUndoReg','BtnToolWifiBdf','BtnToolKdOn','BtnToolKdOff',
                      'BtnToolLogs','BtnToolSafeBoot','BtnToolFlashA','BtnToolRestoreA')) {
         $C[$b].IsEnabled = -not $Busy
@@ -939,6 +941,14 @@ $C.BtnBrowseKona.Add_Click({ $p = Browse-Folder 'Select WOA-Project Kona BSP Dri
 $C.BtnBrowseExtra.Add_Click({ $p = Browse-Folder 'Select optional extra drivers folder (e.g. qcpep8250)'; if ($p) { $C.TxtExtraDrv.Text = $p } })
 $C.BtnBrowseFw.Add_Click({ $p = Browse-Folder 'Select pipa firmware folder'; if ($p) { $C.TxtFwDir.Text = $p; Update-FirmwareChecklist } })
 $C.BtnBrowseUefi.Add_Click({ $p = Browse-File 'UEFI Boot Image (*.img)|*.img|All files (*.*)|*.*' 'Select Mu-pipa.img'; if ($p) { $C.TxtUefiImg.Text = $p } })
+$C.BtnFetchUefi.Add_Click({
+    $out = Join-Path $C.TxtWorkDir.Text.Trim() 'uefi'
+    $C.TxtUefiImg.Text = Join-Path $out 'Mu-pipa.img'
+    Start-PipaTask -Name 'Download Mu-pipa.img UEFI' -ArgsMap @{ Out = $out } -Action {
+        param($m)
+        $null = Get-PipaUefiImage -OutDir $m.Out
+    }
+})
 $C.BtnBrowseRec.Add_Click({ $p = Browse-File 'Recovery Image (*.img)|*.img|All files (*.*)|*.*' 'Select TWRP / boot_partitions.img'; if ($p) { $C.TxtRecImg.Text = $p } })
 $C.BtnFetchRec.Add_Click({
     $out = Join-Path $C.TxtWorkDir.Text.Trim() 'recovery'
@@ -1034,11 +1044,9 @@ $C.BtnStartInstall.Add_Click({
     if (-not (Show-TypedConfirmDialog -Title 'Confirm Partition & Format' -Body $confirmMsg -RequiredWord 'YES')) { return }
 
     if ($C.RbFlashBootA.IsChecked -eq $true) {
-        if (-not $C.TxtUefiImg.Text.Trim() -or -not (Test-Path $C.TxtUefiImg.Text.Trim())) {
-            [System.Windows.MessageBox]::Show('Select a valid Mu-pipa.img before choosing Flash boot_a.', 'Missing UEFI Image', 'OK', 'Warning') | Out-Null
-            return
-        }
-        $flashMsg = "After Windows finishes installing, this will FLASH Mu-pipa.img to boot_a (slot a only).`nboot_b, vbmeta, and fastboot remain untouched."
+        $uTxt = $C.TxtUefiImg.Text.Trim()
+        $uDesc = if ($uTxt -and (Test-Path $uTxt)) { $uTxt } else { 'latest verified Mu-pipa.img (auto-downloaded from GitHub Releases)' }
+        $flashMsg = "After Windows finishes installing, this will FLASH $uDesc to boot_a (slot a only).`nboot_b, vbmeta, and fastboot remain untouched."
         if (-not (Show-TypedConfirmDialog -Title 'Confirm boot_a Flash' -Body $flashMsg -RequiredWord 'FLASH')) { return }
     }
 

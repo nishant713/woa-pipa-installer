@@ -580,12 +580,18 @@ exit
 
         # 9. Boot / Flash UEFI
         Write-PipaLog '=== Step 11/11: UEFI Boot / Flash ===' 'STEP'
-        if ($Config.UefiImagePath -and (Test-Path -LiteralPath $Config.UefiImagePath)) {
+        $uefiImg = $Config.UefiImagePath
+        if (($Config.SafeFastbootBoot -or $Config.FlashBootA) -and (-not $uefiImg -or -not (Test-Path -LiteralPath $uefiImg))) {
+            $uefiDir = Join-Path $workDir 'uefi'
+            Write-PipaLog 'No local Mu-pipa.img selected - downloading verified release asset automatically...' 'INFO'
+            $uefiImg = Get-PipaUefiImage -OutDir $uefiDir
+        }
+        if ($uefiImg -and (Test-Path -LiteralPath $uefiImg)) {
             if (-not $fb) { throw 'fastboot.exe not found (needed to boot/flash UEFI).' }
             if ($Config.FlashBootA) {
-                Invoke-PipaFastbootFlashBootA -FastbootPath $fb -AdbPath $adb -ImagePath $Config.UefiImagePath
+                Invoke-PipaFastbootFlashBootA -FastbootPath $fb -AdbPath $adb -ImagePath $uefiImg
             } elseif ($Config.SafeFastbootBoot) {
-                Invoke-PipaFastbootBoot -FastbootPath $fb -AdbPath $adb -ImagePath $Config.UefiImagePath
+                Invoke-PipaFastbootBoot -FastbootPath $fb -AdbPath $adb -ImagePath $uefiImg
             }
         } else {
             Write-PipaLog 'No UEFI image selected; Windows installation is complete and ready to boot once you provide Mu-pipa.img.' 'WARN'
