@@ -128,20 +128,23 @@ jobs:
 
       - name: Publish pipagpu.sys to GitHub Release
         if: github.ref == 'refs/heads/main'
-        shell: powershell
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release_tag || 'pipagpu-v1.0.0' }}
         run: |
-          $tag = $env:TAG
-          $sys = 'out_pipagpu\pipagpu.sys'
-          $shaFile = 'out_pipagpu\pipagpu.sys.sha256'
-          $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $sys).Hash.ToLowerInvariant()
-          $notes = "Open-source boot-start CX/SMMU power helper for Xiaomi Pad 6 (pipa).`n`nBuilt cleanly from drivers/pipagpu/pipagpu.c.`nSHA256: ``$sha```n`nRequired before qcsmmu8250 starts on clean installs so MMU1 (0x03DA0000) does not stall the bus."
-          gh release view $tag --repo ${{ github.repository }} 2>$null | Out-Null
-          if ($LASTEXITCODE -ne 0) {
-              gh release create $tag $sys $shaFile --repo ${{ github.repository }} --title "pipagpu boot-start helper ($tag)" --notes $notes --latest=false
-          } else {
-              gh release upload $tag $sys $shaFile --clobber --repo ${{ github.repository }}
-              gh release edit $tag --repo ${{ github.repository }} --notes $notes --latest=false
-          }
+          SYS="out_pipagpu/pipagpu.sys"
+          SHA_FILE="out_pipagpu/pipagpu.sys.sha256"
+          SHA=$(sha256sum "$SYS" | awk '{print $1}')
+          NOTES="Open-source boot-start CX/SMMU power helper for Xiaomi Pad 6 (pipa).
+
+          Built cleanly from drivers/pipagpu/pipagpu.c.
+          SHA256: \`${SHA}\`
+
+          Required before qcsmmu8250 starts on clean installs so MMU1 (0x03DA0000) does not stall the bus."
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$SYS" "$SHA_FILE" --clobber --repo "${{ github.repository }}"
+              gh release edit "$TAG" --repo "${{ github.repository }}" --notes "$NOTES" --latest=false
+          else
+              gh release create "$TAG" "$SYS" "$SHA_FILE" --repo "${{ github.repository }}" --title "pipagpu boot-start helper ($TAG)" --notes "$NOTES" --latest=false
+          fi
