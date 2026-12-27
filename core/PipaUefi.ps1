@@ -81,7 +81,8 @@ python3 "\$V2/acpi/make_pipa_k.py" \
 if [ -n "$patchWsl" ] && [ -f "$patchWsl" ]; then
     python3 "$patchWsl" \
         Silicium-ACPI/Platforms/Xiaomi/pipa_k/DSDT.aml \
-        Silicium-ACPI/Platforms/Xiaomi/pipa_k/DSDT.aml
+        Silicium-ACPI/Platforms/Xiaomi/pipa_k/DSDT.aml \
+        --strict-pep-scm --also-qwln-usba
 fi
 cp "\$V2/acpi/pipa_k/AcpiTables.inf" Silicium-ACPI/Platforms/Xiaomi/pipa_k/
 sed -i 's|ACPITABLE pipa/AcpiTables.inf|ACPITABLE pipa_k/AcpiTables.inf|' Platforms/Xiaomi/pipaPkg/pipa.fdf

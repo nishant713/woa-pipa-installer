@@ -52,7 +52,7 @@ CONST = {
     "twrp_fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/boot_partitions.img",
     "twrp_fallback_sha256": "47f8440ad8635dc0d030f2318fb6dbc85d7f106f01620396085c0565f6c944c8",
     "uefi_fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/Mu-pipa.img",
-    "uefi_fallback_sha256": "b2cb3f439b6be31a43c049c24b7347586e43a7af7692e78781949afcee481d2b",
+    "uefi_fallback_sha256": "0dc5bc92d1fd3b11525d9c2fa3c623220a1b9839e2911c45f3fa0e599fabdc6f",
     "driverpack_fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/pipa-driverpack-v1.0.0.zip",
     "driverpack_fallback_sha256": "f3e354eb0991792a99bfbcac1990fec71d15995c2d965e0c43b4b9e973f569da",
     "linux_fw_base_url": "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/qcom",

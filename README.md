@@ -132,11 +132,12 @@ Checks enforced automatically by `Package-DriverPackRelease.ps1`:
 ## Clean-Install GPU Note (`GPU0._DEP` & `qcsmmu8250`)
 
 - **Do NOT install stock unpatched `qcsmmu8250` from the Kona BSP.** On `pipa`, it writes to `0x3DA6008` and hard-hangs the CPU (`CLOCK_WATCHDOG_TIMEOUT`).
-- On clean installs without non-redistributable patched `qcsmmu8250`/`qciommu8250`/`qcpil8250`/`QcTrEE8250`, Windows `acpi.sys` holds back `GPU0` (`ACPI\VEN_QCOM&DEV_253A`) because its `_DEP` package lists `MMU0`, `MMU1`, `IMM0`, `IMM1`, `PILC`, and `TREE`.
-- Use **[`tools/patch_gpu_dep.py`](tools/patch_gpu_dep.py)** to trim those 6 unstarted entries in-place (matching `make_pipa_k.py --pipa-spi4`), on either a raw `DSDT.aml` or an existing `Mu-pipa.img` (automatically invoked during WSL2 builds in **Firmware & UEFI**):
+- The published `v1.0.0` **`Mu-pipa.img`** (auto-downloaded by both Windows & Linux installers) has already been patched with **[`tools/patch_gpu_dep.py`](tools/patch_gpu_dep.py)** (`--strict-pep-scm --also-qwln-usba`):
+  - `GPU0._DEP` trimmed strictly to `{PEP0, SCM0}` (drops `MMU0`, `MMU1`, `IMM0`, `IMM1`, `PMIC`, `PILC`, `RPEN`, `TREE`) so `ACPI\VEN_QCOM&DEV_253A` enumerates without patched `qcsmmu`/`qciommu`/`qcpil`/`QcTrEE`.
+  - `QWLN._DEP` (`MMU0` → `PEP0`) and `USBA._DEP` (`IMM0` → `PEP0`) trimmed as well.
+- Local WSL2 builds in **Firmware & UEFI** apply the same patch automatically. To patch a custom `DSDT.aml` or `Mu-pipa.img` manually:
   ```bash
-  python3 tools/patch_gpu_dep.py Mu-pipa.img Mu-pipa-fixed.img
-  # Optional: pass --strict-pep-scm to also drop PMIC/RPEN, or --also-qwln-usba for QWLN/USBA
+  python3 tools/patch_gpu_dep.py Mu-pipa.img Mu-pipa-fixed.img --strict-pep-scm --also-qwln-usba
   ```
 
 ## Safety & Credits
