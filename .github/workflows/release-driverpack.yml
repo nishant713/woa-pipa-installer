@@ -100,5 +100,5 @@ jobs:
         run: |
           $zip = Join-Path $PWD "dist\pipa-driverpack-$($env:VER).zip"
           $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
-          $notes = "pipa-driverpack $($env:VER) (draft — review & test on clean install before publishing)`n`nSHA256: ``$sha```nAGPL source: $($env:AGPL_URL)"
+          $notes = "pipa-driverpack $($env:VER) (draft - review & test on clean install before publishing)`n`nSHA256: ``$sha```nAGPL source: $($env:AGPL_URL)"
           gh release create $env:VER $zip --draft --repo ${{ github.repository }} --title "pipa driver pack $($env:VER)" --notes $notes
