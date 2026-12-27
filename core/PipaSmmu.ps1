@@ -249,7 +249,8 @@ function Invoke-PipaPatchQcSmmu {
     Get-ChildItem -LiteralPath $SrcDir -File | Where-Object { $_.Name -ine 'qcsmmu8250.cat' } | ForEach-Object {
         Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $OutDir $_.Name) -Force
     }
-    [IO.File]::WriteAllBytes((Join-Path $OutDir 'qcsmmu8250.sys'), $buf)
+    $outSys = Join-Path $OutDir 'qcsmmu8250.sys'
+    [IO.File]::WriteAllBytes($outSys, $buf)
     if ($isUtf16Le) {
         [byte[]]$enc = [Text.Encoding]::Unicode.GetBytes($newInfText)
         [byte[]]$outInf = New-Object byte[] ($enc.Length + 2)
@@ -259,6 +260,25 @@ function Invoke-PipaPatchQcSmmu {
     } else {
         [IO.File]::WriteAllText((Join-Path $OutDir 'qcsmmu8250.inf'), $newInfText, (New-Object Text.UTF8Encoding($false)))
     }
+
+    # Best-effort local test-signing so qcsmmu8250.sys carries a valid embedded SHA256 Authenticode signature
+    $tmpCert = $null
+    try {
+        $tmpCert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=pipa-local-smmu-test' -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddYears(10) -HashAlgorithm 'SHA256'
+        $sigRes = Set-AuthenticodeSignature -LiteralPath $outSys -Certificate $tmpCert -HashAlgorithm 'SHA256'
+        if ($sigRes -and $sigRes.SignerCertificate) {
+            Write-PipaLog "  Test-signed qcsmmu8250.sys (Thumbprint=$($tmpCert.Thumbprint))" 'OK'
+        } else {
+            Write-PipaLog "  Could not test-sign qcsmmu8250.sys (status=$($sigRes.Status)); continuing unsigned (Start=3)." 'WARN'
+        }
+    } catch {
+        Write-PipaLog "  Local test-sign skipped for qcsmmu8250.sys ($($_.Exception.Message)); continuing unsigned (Start=3)." 'WARN'
+    } finally {
+        if ($tmpCert) {
+            Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($tmpCert.Thumbprint)" -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     Write-PipaLog ("Patched qcsmmu8250 -> $OutDir (OFFI[5]=0xFF x$matchCount, CheckSum=0x{0:X})" -f $newCsum) 'OK'
     return $OutDir
 }

@@ -112,10 +112,45 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "lld-link failed ($LASTEXITCODE)" }
           }
 
+          $len = (Get-Item -LiteralPath $sys).Length
+          Write-Host "[OK] Built unsigned pipagpu.sys ($len bytes)"
+
+      - name: Test-sign pipagpu.sys with PIPA_TEST_PFX (required for Start=0 winload.efi)
+        shell: powershell
+        env:
+          PFX_B64: ${{ secrets.PIPA_TEST_PFX_BASE64 }}
+          PFX_PWD: ${{ secrets.PIPA_TEST_PFX_PASSWORD }}
+        run: |
+          if (-not $env:PFX_B64) {
+              throw 'PIPA_TEST_PFX_BASE64 secret is required: winload.efi rejects unsigned Start=0 drivers with 0xc0000428.'
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'pipa-test.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter 'signtool.exe' -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw 'signtool.exe not found' }
+          $sys = Join-Path $PWD 'out_pipagpu\pipagpu.sys'
+          $argsList = @('sign', '/fd', 'sha256', '/f', $pfx)
+          if ($env:PFX_PWD) { $argsList += @('/p', $env:PFX_PWD) }
+          $argsList += $sys
+          & $signtool.FullName @argsList
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed ($LASTEXITCODE)" }
+
+          $sig = Get-AuthenticodeSignature -LiteralPath $sys
+          if (-not $sig.SignerCertificate) {
+              throw "pipagpu.sys has no embedded SignerCertificate after signing!"
+          }
           $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $sys).Hash.ToLowerInvariant()
           $len = (Get-Item -LiteralPath $sys).Length
-          Set-Content -Path (Join-Path $outDir 'pipagpu.sys.sha256') -Value "$sha  pipagpu.sys" -Encoding ASCII
-          Write-Host "[OK] Built pipagpu.sys ($len bytes) SHA256=$sha"
+          Set-Content -Path (Join-Path $PWD 'out_pipagpu\pipagpu.sys.sha256') -Value "$sha  pipagpu.sys" -Encoding ASCII
+          Write-Host "[OK] Signed pipagpu.sys ($len bytes) Subject=$($sig.SignerCertificate.Subject) Thumbprint=$($sig.SignerCertificate.Thumbprint) SHA256=$sha"
+
+      - name: Clean up temporary PFX
+        if: always()
+        shell: powershell
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'pipa-test.pfx'
+          if (Test-Path $pfx) { Remove-Item -LiteralPath $pfx -Force }
 
       - name: Upload pipagpu-clean-arm64 artifact
         uses: actions/upload-artifact@v4
@@ -136,12 +171,7 @@ jobs:
           SYS="out_pipagpu/pipagpu.sys"
           SHA_FILE="out_pipagpu/pipagpu.sys.sha256"
           SHA=$(sha256sum "$SYS" | awk '{print $1}')
-          NOTES="Open-source boot-start CX/SMMU power helper for Xiaomi Pad 6 (pipa).
-
-          Built cleanly from drivers/pipagpu/pipagpu.c.
-          SHA256: \`${SHA}\`
-
-          Required before qcsmmu8250 starts on clean installs so MMU1 (0x03DA0000) does not stall the bus."
+          NOTES="$(printf 'Open-source boot-start CX/SMMU power helper for Xiaomi Pad 6 (pipa).\n\nBuilt cleanly from drivers/pipagpu/pipagpu.c and test-signed (SHA256 Authenticode) with pipa-test.pfx for winload.efi Start=0.\nSHA256: `%s`\n\nRequired before qcsmmu8250 starts on clean installs so MMU1 (0x03DA0000) does not stall the bus.\n' "$SHA")"
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
               gh release upload "$TAG" "$SYS" "$SHA_FILE" --clobber --repo "${{ github.repository }}"
               gh release edit "$TAG" --repo "${{ github.repository }}" --notes "$NOTES" --latest=false

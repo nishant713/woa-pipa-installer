@@ -1215,6 +1215,27 @@ public static class PipaSmmuBind {
     }
 }
 '@
+    $smmuSys = 'C:\\Windows\\System32\\drivers\\qcsmmu8250.sys'
+    if (Test-Path $smmuSys) {
+        $existingSig = Get-AuthenticodeSignature -LiteralPath $smmuSys -ErrorAction SilentlyContinue
+        if (-not $existingSig -or -not $existingSig.SignerCertificate) {
+            $tmpCert = $null
+            $tmpCer = Join-Path $env:TEMP 'pipa-local-smmu.cer'
+            try {
+                $tmpCert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=pipa-local-smmu-test' -CertStoreLocation 'Cert:\\CurrentUser\\My' -NotAfter (Get-Date).AddYears(10) -HashAlgorithm 'SHA256'
+                Export-Certificate -Cert $tmpCert -FilePath $tmpCer -Force | Out-Null
+                certutil -addstore -f Root $tmpCer | Out-Null
+                certutil -addstore -f TrustedPublisher $tmpCer | Out-Null
+                $sigRes = Set-AuthenticodeSignature -LiteralPath $smmuSys -Certificate $tmpCert -HashAlgorithm 'SHA256'
+                Write-Output "Locally test-signed qcsmmu8250.sys ($($sigRes.Status), Thumbprint=$($tmpCert.Thumbprint))"
+            } catch {
+                Write-Output "WARN: local test-sign skipped for qcsmmu8250.sys: $($_.Exception.Message)"
+            } finally {
+                Remove-Item -LiteralPath $tmpCer -Force -ErrorAction SilentlyContinue
+                if ($tmpCert) { Remove-Item -LiteralPath "Cert:\\CurrentUser\\My\\$($tmpCert.Thumbprint)" -Force -ErrorAction SilentlyContinue }
+            }
+        }
+    }
     $mmuIds = [PipaSmmuBind]::BindService('ACPI\\VEN_QCOM&DEV_2509', 'qcsmmu')
     if (-not $mmuIds -or $mmuIds.Count -eq 0) {
         $mmuIds = [PipaSmmuBind]::BindService('ACPI\\QCOM2509', 'qcsmmu')
