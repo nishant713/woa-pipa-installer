@@ -52,10 +52,10 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "nuget install failed for $pkg $ver" }
           }
 
-      - name: Set up MSVC ARM64 toolchain
+      - name: Set up MSVC ARM64 cross-compiler (x64 host -> ARM64 target)
         uses: ilammy/msvc-dev-cmd@v1
         with:
-          arch: arm64
+          arch: amd64_arm64
 
       - name: Compile pipabatt.sys cleanly (/PDBALTPATH:%_PDB% /Brepro)
         shell: powershell
@@ -85,19 +85,43 @@ jobs:
               if (-not (Test-Path $p)) { throw "Missing WDK/SDK path: $p" }
           }
 
-          cl.exe /nologo /c /O2 /Oi /Gy /GL /W4 /WX- /GS /Zp8 /kernel /Zl /TC `
-              /D_ARM64_ /DARM64 /D_WIN64 /DWINNT=1 /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /DNTDDI_VERSION=0x0A000008 /DPOOL_NX_OPTIN=1 /DKMDF_VERSION_MAJOR=1 /DKMDF_VERSION_MINOR=15 `
-              /I"$wdkInc\km" /I"$wdkInc\km\crt" /I"$sdkInc\shared" /I"$wdkKmdfInc" `
-              /Fo"$obj" "$srcC"
-          if ($LASTEXITCODE -ne 0) { throw "cl.exe failed ($LASTEXITCODE)" }
+          $cl = Get-Command cl.exe -ErrorAction SilentlyContinue
+          if ($cl) {
+              Write-Host "Using MSVC cl.exe: $($cl.Source)"
+              cl.exe /nologo /c /O2 /Oi /Gy /GL /W4 /WX- /GS /Zp8 /kernel /Zl /TC `
+                  /D_ARM64_ /DARM64 /D_WIN64 /DWINNT=1 /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /DNTDDI_VERSION=0x0A000008 /DPOOL_NX_OPTIN=1 /DKMDF_VERSION_MAJOR=1 /DKMDF_VERSION_MINOR=15 `
+                  /I"$wdkInc\km" /I"$wdkInc\km\crt" /I"$sdkInc\shared" /I"$wdkKmdfInc" `
+                  /Fo"$obj" "$srcC"
+              if ($LASTEXITCODE -ne 0) { throw "cl.exe failed ($LASTEXITCODE)" }
 
-          link.exe /nologo /SUBSYSTEM:NATIVE,10.00 /DRIVER:WDM /MACHINE:ARM64 /RELEASE /OPT:REF /OPT:ICF /LTCG `
-              /NODEFAULTLIB /INTEGRITYCHECK /ENTRY:FxDriverEntry `
-              /DEBUG:FULL /PDB:"$pdb" /PDBALTPATH:%_PDB% /Brepro `
-              /LIBPATH:"$wdkLib\km\arm64" /LIBPATH:"$wdkKmdfLib" `
-              /OUT:"$sys" "$obj" `
-              ntoskrnl.lib hal.lib wdfldr.lib wdfdriverentry.lib ntstrsafe.lib battc.lib libcntpr.lib bufferoverflowfastfailk.lib
-          if ($LASTEXITCODE -ne 0) { throw "link.exe failed ($LASTEXITCODE)" }
+              link.exe /nologo /SUBSYSTEM:NATIVE,10.00 /DRIVER:WDM /MACHINE:ARM64 /RELEASE /OPT:REF /OPT:ICF /LTCG `
+                  /NODEFAULTLIB /INTEGRITYCHECK /ENTRY:FxDriverEntry `
+                  /DEBUG:FULL /PDB:"$pdb" /PDBALTPATH:%_PDB% /Brepro `
+                  /LIBPATH:"$wdkLib\km\arm64" /LIBPATH:"$wdkKmdfLib" `
+                  /OUT:"$sys" "$obj" `
+                  ntoskrnl.lib hal.lib wdfldr.lib wdfdriverentry.lib ntstrsafe.lib battc.lib libcntpr.lib bufferoverflowfastfailk.lib
+              if ($LASTEXITCODE -ne 0) { throw "link.exe failed ($LASTEXITCODE)" }
+          } else {
+              Write-Host "MSVC Hostx64\arm64 cl.exe not installed on runner; using LLVM clang-cl + lld-link"
+              $clang = 'C:\Program Files\LLVM\bin\clang-cl.exe'
+              $lld   = 'C:\Program Files\LLVM\bin\lld-link.exe'
+              & $clang --target=aarch64-pc-windows-msvc /nologo /c /kernel /O2 /GS- /Gy /Zp8 /W3 `
+                  -Wno-microsoft-anon-tag -Wno-pragma-pack -Wno-ignored-pragma-intrinsic -Wno-unknown-pragmas -Wno-nonportable-include-path `
+                  /D_ARM64_ /DARM64 /D_WIN64 /DSTD_CALL /DCONDITION_HANDLING=1 /DNT_INST=0 /DWIN32=100 /D_NT1X_=100 /DWINNT=1 `
+                  /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /DNTDDI_VERSION=0x0A000008 /DPOOL_NX_OPTIN=1 /D_USE_DECLSPECS_FOR_SAL=0 `
+                  /DKMDF_VERSION_MAJOR=1 /DKMDF_VERSION_MINOR=15 `
+                  /imsvc "$wdkKmdfInc" /imsvc "$wdkInc\km" /imsvc "$wdkInc\km\crt" /imsvc "$sdkInc\shared" `
+                  /Fo"$obj" "$srcC"
+              if ($LASTEXITCODE -ne 0) { throw "clang-cl failed ($LASTEXITCODE)" }
+
+              & $lld /nologo /driver /subsystem:native,10.00 /entry:FxDriverEntry /machine:arm64 /nodefaultlib `
+                  /incremental:no /release /opt:ref /opt:icf /tsaware:no /integritycheck `
+                  /debug /pdb:"$pdb" /pdbaltpath:%_PDB% /brepro `
+                  /libpath:"$wdkLib\km\arm64" /libpath:"$wdkKmdfLib" `
+                  /out:"$sys" "$obj" `
+                  ntoskrnl.lib hal.lib wdfldr.lib wdfdriverentry.lib ntstrsafe.lib battc.lib libcntpr.lib bufferoverflowfastfailk.lib
+              if ($LASTEXITCODE -ne 0) { throw "lld-link failed ($LASTEXITCODE)" }
+          }
 
           Copy-Item -LiteralPath (Join-Path $PWD 'src_v2\drivers\pipabatt\pipabatt.inx') -Destination $outDir -Force
           Write-Host "[OK] Built $sys ($((Get-Item $sys).Length) bytes)"
