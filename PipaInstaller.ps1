@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     One-Click GUI Windows 11 ARM64 Installer for Xiaomi Pad 6 (pipa).
@@ -56,7 +56,7 @@ $script:WimEditions = @()
 [xml]$Xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Xiaomi Pad 6 (pipa) — Windows 11 One-Click Installer"
+        Title="Xiaomi Pad 6 (pipa) - Windows 11 One-Click Installer"
         Width="1160" Height="780" MinWidth="1020" MinHeight="680"
         WindowStartupLocation="CenterScreen"
         Background="#0D1117" Foreground="#E6EDF3"
@@ -225,10 +225,10 @@ $script:WimEditions = @()
             <TextBlock x:Name="TxtPillAdb" Text="ADB: Checking" FontSize="11.5" Foreground="#94A3B8"/>
           </Border>
           <Border x:Name="PillFb" CornerRadius="12" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" Padding="10,4" Margin="0,0,8,0">
-            <TextBlock x:Name="TxtPillFb" Text="Fastboot: —" FontSize="11.5" Foreground="#94A3B8"/>
+            <TextBlock x:Name="TxtPillFb" Text="Fastboot: -" FontSize="11.5" Foreground="#94A3B8"/>
           </Border>
           <Border x:Name="PillDisk" CornerRadius="12" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" Padding="10,4" Margin="0,0,10,0">
-            <TextBlock x:Name="TxtPillDisk" Text="UFS Disk: —" FontSize="11.5" Foreground="#94A3B8"/>
+            <TextBlock x:Name="TxtPillDisk" Text="UFS Disk: -" FontSize="11.5" Foreground="#94A3B8"/>
           </Border>
           <Button x:Name="BtnRefresh" Content="Refresh" Style="{StaticResource SecBtn}" Padding="10,4" FontSize="11.5"/>
         </StackPanel>
@@ -277,8 +277,8 @@ $script:WimEditions = @()
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                  <TextBlock Text="Experimental Hardware Port — Back Up First" FontWeight="SemiBold" FontSize="13" Foreground="#93C5FD"/>
-                  <TextBlock Text="Designed for Windows 11 22621 ARM64 on Xiaomi Pad 6 (pipa). Proprietary firmware &amp; UEFI binaries are never bundled — they are extracted from your own tablet or built locally in WSL."
+                  <TextBlock Text="Experimental Hardware Port - Back Up First" FontWeight="SemiBold" FontSize="13" Foreground="#93C5FD"/>
+                  <TextBlock Text="Designed for Windows 11 22621 ARM64 on Xiaomi Pad 6 (pipa). Proprietary firmware &amp; UEFI binaries are never bundled - they are extracted from your own tablet or built locally in WSL."
                              FontSize="11.5" Foreground="#B6C4D9" TextWrapping="Wrap" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Button x:Name="BtnGetPt" Grid.Column="1" Content="Install platform-tools" Style="{StaticResource SecBtn}" VerticalAlignment="Center" Margin="12,0,0,0"/>
@@ -436,7 +436,7 @@ $script:WimEditions = @()
                 </WrapPanel>
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="After Install:" Foreground="#9AA7BA" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                  <RadioButton x:Name="RbSafeBoot" Content="Safe temporary boot (fastboot boot — recommended)" IsChecked="True"/>
+                  <RadioButton x:Name="RbSafeBoot" Content="Safe temporary boot (fastboot boot - recommended)" IsChecked="True"/>
                   <RadioButton x:Name="RbFlashBootA" Content="Flash UEFI to boot_a (requires FLASH confirmation)"/>
                   <RadioButton x:Name="RbNoBoot" Content="Do not boot yet"/>
                 </StackPanel>
@@ -835,7 +835,7 @@ function Update-DevicePills {
             $C.PillFb.BorderBrush = [Windows.Media.BrushConverter]::new().ConvertFrom('#16A34A')
             $C.TxtPillFb.Foreground = [Windows.Media.BrushConverter]::new().ConvertFrom('#86EFAC')
         } else {
-            $C.TxtPillFb.Text = 'Fastboot: —'
+            $C.TxtPillFb.Text = 'Fastboot: -'
             $C.PillFb.Background = [Windows.Media.BrushConverter]::new().ConvertFrom('#1E293B')
             $C.PillFb.BorderBrush = [Windows.Media.BrushConverter]::new().ConvertFrom('#334155')
             $C.TxtPillFb.Foreground = [Windows.Media.BrushConverter]::new().ConvertFrom('#94A3B8')
@@ -848,7 +848,7 @@ function Update-DevicePills {
             $C.PillDisk.BorderBrush = [Windows.Media.BrushConverter]::new().ConvertFrom($(if ($ok) { '#16A34A' } else { '#F59E0B' }))
             $C.TxtPillDisk.Foreground = [Windows.Media.BrushConverter]::new().ConvertFrom($(if ($ok) { '#86EFAC' } else { '#FDE68A' }))
         } else {
-            $C.TxtPillDisk.Text = 'UFS Disk: —'
+            $C.TxtPillDisk.Text = 'UFS Disk: -'
             $C.PillDisk.Background = [Windows.Media.BrushConverter]::new().ConvertFrom('#1E293B')
             $C.PillDisk.BorderBrush = [Windows.Media.BrushConverter]::new().ConvertFrom('#334155')
             $C.TxtPillDisk.Foreground = [Windows.Media.BrushConverter]::new().ConvertFrom('#94A3B8')
@@ -888,7 +888,7 @@ function Scan-WimEditions {
             $selIdx = 0
             for ($i = 0; $i -lt $editions.Count; $i++) {
                 $e = $editions[$i]
-                [void]$C.CmbEdition.Items.Add("$($e.Index) — $($e.Name)")
+                [void]$C.CmbEdition.Items.Add("$($e.Index) - $($e.Name)")
                 if ($e.Name -match 'Windows 11 Pro$') { $selIdx = $i }
             }
             if ($C.CmbEdition.Items.Count -gt 0) { $C.CmbEdition.SelectedIndex = $selIdx }

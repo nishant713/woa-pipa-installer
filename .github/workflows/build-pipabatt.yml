@@ -60,13 +60,18 @@ jobs:
       - name: Compile pipabatt.sys cleanly (/PDBALTPATH:%_PDB% /Brepro)
         shell: powershell
         run: |
-          $ver = '${{ inputs.wdk_version }}'
           $pkgDir = Join-Path $PWD 'nuget_pkgs'
-          $sdkInc = Join-Path $pkgDir "Microsoft.Windows.SDK.CPP\c\Include\$ver"
-          $wdkInc = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Include\$ver"
+          $sdkIncVer = (Get-ChildItem (Join-Path $pkgDir 'Microsoft.Windows.SDK.CPP\c\Include') -Directory | Where-Object { $_.Name -match '^10\.0\.' } | Select-Object -First 1).Name
+          $wdkIncVer = (Get-ChildItem (Join-Path $pkgDir 'Microsoft.Windows.WDK.ARM64\c\Include') -Directory | Where-Object { $_.Name -match '^10\.0\.' } | Select-Object -First 1).Name
+          $sdkLibVer = (Get-ChildItem (Join-Path $pkgDir 'Microsoft.Windows.SDK.CPP.arm64\c\Lib') -Directory | Where-Object { $_.Name -match '^10\.0\.' } | Select-Object -First 1).Name
+          $wdkLibVer = (Get-ChildItem (Join-Path $pkgDir 'Microsoft.Windows.WDK.ARM64\c\Lib') -Directory | Where-Object { $_.Name -match '^10\.0\.' } | Select-Object -First 1).Name
+          Write-Host "Resolved versions: sdkInc=$sdkIncVer wdkInc=$wdkIncVer sdkLib=$sdkLibVer wdkLib=$wdkLibVer"
+
+          $sdkInc = Join-Path $pkgDir "Microsoft.Windows.SDK.CPP\c\Include\$sdkIncVer"
+          $wdkInc = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Include\$wdkIncVer"
           $wdkKmdfInc = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Include\wdf\kmdf\1.15"
-          $sdkLib = Join-Path $pkgDir "Microsoft.Windows.SDK.CPP.arm64\c\Lib\$ver"
-          $wdkLib = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Lib\$ver"
+          $sdkLib = Join-Path $pkgDir "Microsoft.Windows.SDK.CPP.arm64\c\Lib\$sdkLibVer"
+          $wdkLib = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Lib\$wdkLibVer"
           $wdkKmdfLib = Join-Path $pkgDir "Microsoft.Windows.WDK.ARM64\c\Lib\wdf\kmdf\arm64\1.15"
 
           $outDir = Join-Path $PWD 'out_pipabatt'

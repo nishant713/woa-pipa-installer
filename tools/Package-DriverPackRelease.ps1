@@ -95,7 +95,7 @@ if ($hasDbyVenus -and -not $DbyVenusLicenseAck) {
 }
 
 if ($issues.Count -gt 0) {
-    Write-Host "`nPACKAGING BLOCKED — $($issues.Count) issue(s) found:" -ForegroundColor Red
+    Write-Host "`nPACKAGING BLOCKED - $($issues.Count) issue(s) found:" -ForegroundColor Red
     foreach ($i in $issues) { Write-Host "  - $i" -ForegroundColor Red }
     throw 'Fix the issue(s) above (e.g. run tools\Rebuild-Pipabatt.ps1) before packaging a public release.'
 }
