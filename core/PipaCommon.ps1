@@ -304,14 +304,26 @@ function Get-PipaGptDiskInfo {
     }
     $results = @()
     foreach ($d in $candidates) {
-        $parts = @(Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue)
+        $parts = @(Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | Sort-Object PartitionNumber)
         $espPart = $parts | Where-Object {
-            ($_.PartitionNumber -eq 34 -and $_.Size -ge 100MB -and $_.Size -le 4GB) -or
-            ($_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}')
+            ($_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}' -and $_.Size -ge 100MB -and $_.Size -le 4GB)
         } | Select-Object -First 1
-        $winPart = $parts | Where-Object {
-            $_.PartitionNumber -eq 35 -and $_.Size -ge 24GB
-        } | Select-Object -First 1
+        if (-not $espPart) {
+            $espPart = $parts | Where-Object {
+                ($_.PartitionNumber -in @(34, 35) -and $_.Size -ge 100MB -and $_.Size -le 4GB)
+            } | Select-Object -First 1
+        }
+        $winPart = $null
+        if ($espPart) {
+            $winPart = $parts | Where-Object {
+                $_.PartitionNumber -gt $espPart.PartitionNumber -and $_.Size -ge 24GB
+            } | Sort-Object PartitionNumber -Descending | Select-Object -First 1
+        }
+        if (-not $winPart) {
+            $winPart = $parts | Where-Object {
+                $_.PartitionNumber -in @(35, 36) -and $_.Size -ge 24GB -and (-not $espPart -or $_.PartitionNumber -ne $espPart.PartitionNumber)
+            } | Select-Object -First 1
+        }
         $isExact256 = ($d.Size -eq $script:PIPA_CONST.Ufs256Size)
         $isExactLayout = ($isExact256 -and $espPart -and $winPart -and
             $espPart.Size -eq $script:PIPA_CONST.DefaultEspSize -and

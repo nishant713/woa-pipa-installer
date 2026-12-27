@@ -394,71 +394,114 @@ function Invoke-PipaFullInstall {
     )
     # Expected keys in $Config:
     # WorkDir, PlatformToolsDir, WinSourcePath, WimIndex, DriverPackDir, KonaBspDir,
-    # ExtraDriversDir, FirmwareDir, UefiImagePath, Username, Password, ComputerName,
-    # TimeZone, AutoLogon, AutoFirstBoot, EnableKdnet, DoBackup, DoExtractFw,
-    # DownloadGpuFw, AllowCustomLayout, FlashBootA, SafeFastbootBoot
+    # ExtraDriversDir, FirmwareDir, UefiImagePath, RecoveryImagePath, PartitionMode,
+    # DualBootWinGiB, Username, Password, ComputerName, TimeZone, AutoLogon, AutoFirstBoot,
+    # EnableKdnet, DoBackup, DoExtractFw, DownloadGpuFw, UseFullKonaBatch,
+    # AllowCustomLayout, FlashBootA, SafeFastbootBoot
 
     $workDir = $Config.WorkDir
     $backupDir = Join-Path $workDir 'backup'
+    $recDir = Join-Path $workDir 'recovery'
     $fwDir = if ($Config.FirmwareDir) { $Config.FirmwareDir } else { Join-Path $workDir 'firmware' }
-    New-Item -ItemType Directory -Force $workDir, $backupDir, $fwDir | Out-Null
+    New-Item -ItemType Directory -Force $workDir, $backupDir, $recDir, $fwDir | Out-Null
 
+    $partMode = if ($Config.ContainsKey('PartitionMode') -and $Config.PartitionMode) { [string]$Config.PartitionMode } else { 'Auto' }
+    $dualWinGiB = if ($Config.ContainsKey('DualBootWinGiB') -and $Config.DualBootWinGiB -gt 0) { [int]$Config.DualBootWinGiB } else { 120 }
+
+    # 0. Auto-fetch missing prerequisites (platform-tools, driverpack, Kona BSP)
     $adb = Find-PlatformTool -ToolName 'adb.exe' -CustomDir $Config.PlatformToolsDir
     $fb  = Find-PlatformTool -ToolName 'fastboot.exe' -CustomDir $Config.PlatformToolsDir
-
-    # 1. Resolve Windows image
-    Write-PipaLog '=== Step 1/9: Checking Windows 11 ARM64 image ===' 'STEP'
-    $isoMounted = $false
-    $srcObj = Resolve-WindowsImageSource -SourcePath $Config.WinSourcePath
-    $isoMounted = $srcObj.Mounted
-    $wimPath = $srcObj.WimPath
-    $wimIdx = [int]$Config.WimIndex
-    $buildInfo = Get-WimBuildNumber -ImagePath $wimPath -Index $wimIdx
-    if ($buildInfo) {
-        Write-PipaLog "Image: $($buildInfo.Architecture) v$($buildInfo.Version) build $($buildInfo.Build) (index $wimIdx)" 'INFO'
-        if ($buildInfo.Architecture -and $buildInfo.Architecture -notmatch 'arm64') {
-            Write-PipaLog "Warning: image architecture reported as '$($buildInfo.Architecture)' (expected arm64)!" 'WARN'
-        }
-        if ($buildInfo.Build -and [int]$buildInfo.Build -gt 22621) {
-            Write-PipaLog "Note: woa-pipa-pvt drivers are tested on Windows 11 build 22621 (22H2/23H2); build $($buildInfo.Build) is newer." 'WARN'
-        }
+    if (-not $adb -or -not $fb) {
+        Write-PipaLog 'platform-tools missing - downloading automatically from Google...' 'STEP'
+        $ptDir = Install-PlatformTools -DestDir 'C:\platform-tools'
+        $adb = Find-PlatformTool -ToolName 'adb.exe' -CustomDir $ptDir
+        $fb  = Find-PlatformTool -ToolName 'fastboot.exe' -CustomDir $ptDir
+    }
+    if (-not $Config.DriverPackDir -or -not (Test-Path (Join-Path $Config.DriverPackDir 'inf'))) {
+        $autoDp = Join-Path (Split-Path $PSScriptRoot -Parent) 'driverpack'
+        Write-PipaLog 'driverpack not selected - fetching latest release from GitHub automatically...' 'STEP'
+        $Config.DriverPackDir = Install-PipaDriverPackFromRelease -DestDir $autoDp
+    }
+    if (-not $Config.KonaBspDir -or -not (Test-Path $Config.KonaBspDir)) {
+        Write-PipaLog 'Kona BSP not selected - downloading WOA-Project/windows_silicon_qcom_kona automatically...' 'STEP'
+        $Config.KonaBspDir = Install-KonaBspFromGitHub -DestParentDir $workDir
     }
 
+    # 1. Resolve Windows image
+    Write-PipaLog '=== Step 1/11: Checking Windows 11 ARM64 image ===' 'STEP'
+    $isoMounted = $false
+    $srcObj = $null
     $mountedWin = $null
     $mountedEsp = $null
     $disk = $null
+    $didPartition = $false
 
     try {
-        # 2. Optional partition backup & Android firmware extraction (before wiping!)
-        if ($Config.DoExtractFw -and $adb) {
-            Write-PipaLog '=== Step 2/9: Pulling vendor firmware via adb (pre-wipe) ===' 'STEP'
-            $null = Export-VendorFirmwareViaAdb -AdbPath $adb -OutDir $fwDir
+        $srcObj = Resolve-WindowsImageSource -SourcePath $Config.WinSourcePath
+        $isoMounted = $srcObj.Mounted
+        $wimPath = $srcObj.WimPath
+        $wimIdx = [int]$Config.WimIndex
+        $buildInfo = Get-WimBuildNumber -ImagePath $wimPath -Index $wimIdx
+        if ($buildInfo) {
+            Write-PipaLog "Image: $($buildInfo.Architecture) v$($buildInfo.Version) build $($buildInfo.Build) (index $wimIdx)" 'INFO'
+            if ($buildInfo.Architecture -and $buildInfo.Architecture -notmatch 'arm64') {
+                Write-PipaLog "Warning: image architecture reported as '$($buildInfo.Architecture)' (expected arm64)!" 'WARN'
+            }
+            if ($buildInfo.Build -and [int]$buildInfo.Build -gt 22621) {
+                Write-PipaLog "Note: driverpack is tested on Windows 11 build 22621 (22H2/23H2); build $($buildInfo.Build) is newer." 'WARN'
+            }
         }
 
+        # 2. Pre-wipe Android firmware pull while Android is still booted (if connected via adb device)
+        if ($Config.DoExtractFw -and $adb) {
+            $curAdb = (Invoke-NativeCapture -FilePath $adb -Arguments @('get-state') -TimeoutSeconds 8).StdOut.Trim()
+            if ($curAdb -eq 'device') {
+                Write-PipaLog '=== Step 2/11: Pulling Android /vendor/firmware & persist sensors (pre-wipe) ===' 'STEP'
+                $null = Export-VendorFirmwareViaAdb -AdbPath $adb -OutDir $fwDir
+            }
+        }
+
+        # 3. Boot TWRP recovery automatically (only prerequisite on tablet is unlocked bootloader!)
+        $existingDisks = @(Get-PipaGptDiskInfo)
+        $needRecovery = ($partMode -ne 'Skip') -or $Config.DoBackup -or ($Config.DoExtractFw -and -not (Test-Path (Join-Path $backupDir 'modem_a.img'))) -or ($existingDisks.Count -eq 0)
+        if ($needRecovery) {
+            Write-PipaLog '=== Step 3/11: Entering TWRP recovery (auto-download + temporary fastboot boot) ===' 'STEP'
+            $customRec = if ($Config.ContainsKey('RecoveryImagePath')) { [string]$Config.RecoveryImagePath } else { '' }
+            Enter-PipaTwrpRecovery -AdbPath $adb -FastbootPath $fb -RecoveryOutDir $recDir -CustomRecoveryPath $customRec
+            if ($Config.DoExtractFw) {
+                $null = Export-VendorFirmwareViaAdb -AdbPath $adb -OutDir $fwDir
+            }
+        }
+
+        # 4. MD5-verified partition backup (before ANY GPT or data changes)
         if ($Config.DoBackup) {
-            Write-PipaLog '=== Step 3/9: Backing up critical partitions (MD5 verified) ===' 'STEP'
-            if (-not $adb) { throw 'adb.exe not found (required for partition backup).' }
+            Write-PipaLog '=== Step 4/11: Backing up critical partitions (MD5 verified) ===' 'STEP'
             $bkRes = Invoke-PipaPartitionBackup -AdbPath $adb -BackupDir $backupDir
             if ($bkRes.Mismatches -gt 0) {
                 throw "Partition backup had $($bkRes.Mismatches) MD5 mismatch(es). Aborting install before any disk writes."
             }
         } else {
-            Write-PipaLog '=== Step 3/9: Partition backup skipped by user ===' 'WARN'
+            Write-PipaLog '=== Step 4/11: Partition backup skipped by user ===' 'WARN'
         }
 
+        # 5. Extract firmware from modem_a/bluetooth_a + download redistributable GPU firmware
         if ($Config.DoExtractFw) {
-            Write-PipaLog '=== Step 4/9: Extracting modem_a/bluetooth_a firmware ===' 'STEP'
+            Write-PipaLog '=== Step 5/11: Extracting modem_a/bluetooth_a firmware ===' 'STEP'
             $null = Export-FirmwareFromPartitionImages -OutDir $fwDir -BackupDir $backupDir
             if ($Config.DownloadGpuFw) {
                 $null = Get-RedistributableGpuFirmware -OutDir $fwDir
             }
         }
 
-        # 3. Acquire tablet UFS GPT disk over USB Mass Storage
-        Write-PipaLog '=== Step 5/9: Connecting to tablet UFS LUN0 (GPT) ===' 'STEP'
+        # 6. Auto-partition UFS LUN0 (/dev/block/sda) if needed
+        Write-PipaLog "=== Step 6/11: Storage partitioning (mode: $partMode) ===" 'STEP'
+        $partRes = Invoke-PipaAutoPartition -AdbPath $adb -BackupDir $backupDir -Mode $partMode -DualBootWinGiB $dualWinGiB
+        $didPartition = [bool]$partRes.Partitioned
+
+        # 7. Acquire tablet UFS GPT disk over USB Mass Storage
+        Write-PipaLog '=== Step 7/11: Connecting to tablet UFS LUN0 (GPT) over USB Mass Storage ===' 'STEP'
         $disks = @(Get-PipaGptDiskInfo)
-        if ($disks.Count -eq 0) {
-            if (-not $adb) { throw 'Tablet disk not detected and adb.exe missing to launch TWRP mass storage.' }
+        if ($didPartition -or $disks.Count -eq 0) {
             $disk = Start-TwpMassStorage -AdbPath $adb
         } else {
             $disk = $disks[0]
@@ -467,14 +510,14 @@ function Invoke-PipaFullInstall {
             throw "Tablet disk #$($disk.DiskNumber) shows as $($disk.PartitionStyle), NOT GPT. STOP. Never click Initialize."
         }
         if (-not $disk.EspPartNumber -or -not $disk.WinPartNumber) {
-            throw "Could not locate both ESP (p34) and Windows (p35) partitions on Disk #$($disk.DiskNumber)."
+            throw "Could not locate both ESP and Windows partitions on Disk #$($disk.DiskNumber)."
         }
-        if (-not $Config.AllowCustomLayout -and -not $disk.IsExactLayout) {
-            throw "Partition sizes do not match the default 256 GB layout (esp=1 GiB, win=224.7 GiB). Detected: disk=$($disk.SizeGiB) GiB, esp=$($disk.EspSize), win=$($disk.WinSize). Enable 'Allow custom partition layout' only if you intentionally resized partitions (e.g. dual boot)."
+        if (-not $didPartition -and -not $Config.AllowCustomLayout -and -not $disk.IsExactLayout -and $partMode -eq 'Skip') {
+            throw "Partition sizes do not match the default 256 GB layout (esp=1 GiB, win=224.7 GiB). Detected: disk=$($disk.SizeGiB) GiB, esp=$($disk.EspSize), win=$($disk.WinSize). Use Auto-partition or enable 'Allow custom partition layout'."
         }
 
         # 4. Format ESP (FAT32) and Windows (NTFS)
-        Write-PipaLog "=== Step 6/9: Formatting Disk #$($disk.DiskNumber) p$($disk.EspPartNumber) (ESP FAT32) and p$($disk.WinPartNumber) (Windows NTFS) ===" 'STEP'
+        Write-PipaLog "=== Step 8/11: Formatting Disk #$($disk.DiskNumber) p$($disk.EspPartNumber) (ESP FAT32) and p$($disk.WinPartNumber) (Windows NTFS) ===" 'STEP'
         $W = Get-FreeDriveLetter -Preferred @('W','V','U','R','Q','P')
         $S = Get-FreeDriveLetter -Preferred @('S','T','Y','O','N','M')
         if ($S -eq $W) { throw 'Could not allocate two distinct drive letters.' }
@@ -497,11 +540,11 @@ exit
         Write-PipaLog "Formatted & mounted: Windows=${W}:  ESP=${S}:" 'OK'
 
         # 5. Apply Windows 11 ARM64 image
-        Write-PipaLog '=== Step 7/9: Applying Windows 11 ARM64 image ===' 'STEP'
+        Write-PipaLog '=== Step 9/11: Applying Windows 11 ARM64 image ===' 'STEP'
         Invoke-DismApplyWithProgress -WimPath $wimPath -Index $wimIdx -ApplyDir "${W}:\"
 
         # 6. Unattend, offline registry, BCD
-        Write-PipaLog '=== Step 8/9: Configuring unattend, registry, boot files, drivers & firmware ===' 'STEP'
+        Write-PipaLog '=== Step 10/11: Configuring unattend, registry, boot files, drivers & firmware ===' 'STEP'
         New-PipaUnattendXml `
             -OutputPath "${W}:\Windows\Panther\unattend.xml" `
             -Username $Config.Username `
@@ -536,7 +579,7 @@ exit
         Dismount-PipaPartition -DiskNumber $disk.DiskNumber -PartitionNumber $disk.EspPartNumber -Letter $mountedEsp; $mountedEsp = $null
 
         # 9. Boot / Flash UEFI
-        Write-PipaLog '=== Step 9/9: UEFI Boot / Flash ===' 'STEP'
+        Write-PipaLog '=== Step 11/11: UEFI Boot / Flash ===' 'STEP'
         if ($Config.UefiImagePath -and (Test-Path -LiteralPath $Config.UefiImagePath)) {
             if (-not $fb) { throw 'fastboot.exe not found (needed to boot/flash UEFI).' }
             if ($Config.FlashBootA) {

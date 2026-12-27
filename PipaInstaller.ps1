@@ -22,6 +22,7 @@ $CoreDir = Join-Path $InstallerRoot 'core'
 . (Join-Path $CoreDir 'PipaBackup.ps1')
 . (Join-Path $CoreDir 'PipaFirmware.ps1')
 . (Join-Path $CoreDir 'PipaUefi.ps1')
+. (Join-Path $CoreDir 'PipaPartition.ps1')
 . (Join-Path $CoreDir 'PipaDeploy.ps1')
 
 if ($SelfCheck) {
@@ -277,8 +278,8 @@ $script:WimEditions = @()
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                  <TextBlock Text="Experimental Hardware Port - Back Up First" FontWeight="SemiBold" FontSize="13" Foreground="#93C5FD"/>
-                  <TextBlock Text="Designed for Windows 11 22621 ARM64 on Xiaomi Pad 6 (pipa). Proprietary firmware &amp; UEFI binaries are never bundled - they are extracted from your own tablet or built locally in WSL."
+                  <TextBlock Text="Only Prerequisite: Unlocked Bootloader - Auto TWRP, Partition &amp; Install" FontWeight="SemiBold" FontSize="13" Foreground="#93C5FD"/>
+                  <TextBlock Text="Connect your unlocked Xiaomi Pad 6 in fastboot, Android, or TWRP. The installer automatically fetches platform-tools, driverpack, Kona BSP, and TWRP, backs up partitions, partitions storage, and installs Windows 11 + drivers + firmware."
                              FontSize="11.5" Foreground="#B6C4D9" TextWrapping="Wrap" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Button x:Name="BtnGetPt" Grid.Column="1" Content="Install platform-tools" Style="{StaticResource SecBtn}" VerticalAlignment="Center" Margin="12,0,0,0"/>
@@ -360,7 +361,7 @@ $script:WimEditions = @()
                   <TextBox x:Name="TxtFwDir" Grid.Column="1" Margin="0,0,8,0"/>
                   <Button x:Name="BtnBrowseFw" Grid.Column="2" Content="Browse..." Style="{StaticResource SecBtn}"/>
                 </Grid>
-                <Grid Margin="0,0,0,4">
+                <Grid Margin="0,0,0,7">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="150"/>
                     <ColumnDefinition Width="*"/>
@@ -369,6 +370,18 @@ $script:WimEditions = @()
                   <TextBlock Text="UEFI Image (.img):" Foreground="#9AA7BA" VerticalAlignment="Center"/>
                   <TextBox x:Name="TxtUefiImg" Grid.Column="1" Margin="0,0,8,0" ToolTip="Mu-pipa.img (built locally via Firmware &amp; UEFI tab)"/>
                   <Button x:Name="BtnBrowseUefi" Grid.Column="2" Content="Browse..." Style="{StaticResource SecBtn}"/>
+                </Grid>
+                <Grid Margin="0,0,0,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="TWRP Recovery (opt):" Foreground="#9AA7BA" VerticalAlignment="Center"/>
+                  <TextBox x:Name="TxtRecImg" Grid.Column="1" Margin="0,0,8,0" ToolTip="Leave blank to auto-download TWRP for temporary fastboot boot"/>
+                  <Button x:Name="BtnFetchRec" Grid.Column="2" Content="Download" Style="{StaticResource SecBtn}" Margin="0,0,6,0" ToolTip="Download TWRP recovery image for pipa"/>
+                  <Button x:Name="BtnBrowseRec" Grid.Column="3" Content="Browse..." Style="{StaticResource SecBtn}"/>
                 </Grid>
                 <TextBlock Text="Note: qciommu/qcsmmu patches and qcpep8250 are not included in driverpack; add them in Extra Drivers if your build requires them."
                            FontSize="11" Foreground="#7C8BA1" Margin="150,2,0,0" TextWrapping="Wrap"/>
@@ -434,6 +447,15 @@ $script:WimEditions = @()
                   <CheckBox x:Name="ChkFullKona" Content="Include Kona peripherals (I2C, SPI, UART, PCIe, WLAN, BT, USBHost)" IsChecked="True"/>
                   <CheckBox x:Name="ChkCustomLayout" Content="Allow custom partition layout (dual boot / 128 GB)"/>
                 </WrapPanel>
+                <WrapPanel Margin="0,0,0,8" VerticalAlignment="Center">
+                  <TextBlock Text="Storage Layout:" Foreground="#9AA7BA" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                  <RadioButton x:Name="RbPartAuto" Content="Auto (keep esp/win or Windows-only)" IsChecked="True"/>
+                  <RadioButton x:Name="RbPartWinOnly" Content="Windows only (replace userdata)"/>
+                  <RadioButton x:Name="RbPartDual" Content="Dual boot (shrink userdata)"/>
+                  <TextBlock Text="Win GiB:" Foreground="#9AA7BA" VerticalAlignment="Center" Margin="6,0,6,0"/>
+                  <TextBox x:Name="TxtDualWinGiB" Text="120" Width="56" VerticalContentAlignment="Center"/>
+                  <RadioButton x:Name="RbPartSkip" Content="Skip" Margin="12,3,0,3"/>
+                </WrapPanel>
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="After Install:" Foreground="#9AA7BA" VerticalAlignment="Center" Margin="0,0,14,0"/>
                   <RadioButton x:Name="RbSafeBoot" Content="Safe temporary boot (fastboot boot - recommended)" IsChecked="True"/>
@@ -449,7 +471,7 @@ $script:WimEditions = @()
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
-              <TextBlock x:Name="TxtPreflightHint" Text="Connect Xiaomi Pad 6 in TWRP recovery (or UEFI Mass Storage) and fill required paths above."
+              <TextBlock x:Name="TxtPreflightHint" Text="Only prerequisite: unlocked bootloader. Connect in fastboot, Android, or TWRP, pick your Windows ISO &amp; password, and click Install."
                          Foreground="#94A3B8" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
               <StackPanel Grid.Column="1" Orientation="Horizontal">
                 <Button x:Name="BtnCancelTask" Content="Stop" Style="{StaticResource DangerBtn}" Margin="0,0,10,0" IsEnabled="False" Padding="14,10"/>
@@ -520,6 +542,8 @@ $script:WimEditions = @()
                 <TextBlock Text="Offline Windows Maintenance (UEFI / TWRP Mass Storage)" FontSize="14.5" FontWeight="SemiBold" Foreground="#F1F5F9" Margin="0,0,0,4"/>
                 <TextBlock Text="Connect the tablet in Mass Storage mode (hold Vol Down at Silicium logo or run TWRP Mass Storage)." FontSize="12" Foreground="#8B98AD" Margin="0,0,0,12"/>
                 <WrapPanel>
+                  <Button x:Name="BtnToolBootTwrp" Content="Download &amp; Boot TWRP" Style="{StaticResource SecBtn}" Margin="0,0,8,8"/>
+                  <Button x:Name="BtnToolPart" Content="Auto-Partition Storage (GPT)" Style="{StaticResource SecBtn}" Margin="0,0,8,8"/>
                   <Button x:Name="BtnToolMsc" Content="Start TWRP Mass Storage (sda)" Style="{StaticResource SecBtn}" Margin="0,0,8,8"/>
                   <Button x:Name="BtnToolUpdateDp" Content="Update driverpack + Firmware (with snapshot)" Style="{StaticResource SecBtn}" Margin="0,0,8,8"/>
                   <Button x:Name="BtnToolUndoReg" Content="Undo Last Registry Snapshot" Style="{StaticResource SecBtn}" Margin="0,0,8,8"/>
@@ -603,13 +627,14 @@ $ctrlNames = @(
     'ViewInstall','ViewFirmware','ViewTools','ViewLog',
     'BtnGetPt','TxtWinSource','BtnBrowseWin','CmbEdition','BtnScanWim',
     'TxtDriverPack','BtnFetchDp','BtnBrowseDp','TxtKonaBsp','BtnFetchKona','BtnBrowseKona','TxtExtraDrv','BtnBrowseExtra',
-    'TxtFwDir','BtnBrowseFw','TxtUefiImg','BtnBrowseUefi',
+    'TxtFwDir','BtnBrowseFw','TxtUefiImg','BtnBrowseUefi','TxtRecImg','BtnFetchRec','BtnBrowseRec',
     'TxtUser','PwdBox','TxtPcName','TxtTimeZone','ChkAutoLogon','ChkAutoFirstBoot','ChkEnableKdnet',
     'TxtWorkDir','BtnBrowseWork','ChkDoBackup','ChkDoExtractFw','ChkDownloadGpuFw','ChkFullKona','ChkCustomLayout',
+    'RbPartAuto','RbPartWinOnly','RbPartDual','TxtDualWinGiB','RbPartSkip',
     'RbSafeBoot','RbFlashBootA','RbNoBoot','TxtPreflightHint','BtnCancelTask','BtnStartInstall',
     'BtnBackupOnly','BtnPullVendor','BtnExtractFromBk','BtnDlGpuFw','BtnCheckFw','LstFirmware',
     'TxtV2Dir','BtnBrowseV2','RbUefiRel','RbUefiDbg','BtnBuildUefi',
-    'BtnToolMsc','BtnToolUpdateDp','BtnToolUndoReg','BtnToolWifiBdf','BtnToolKdOn','BtnToolKdOff','BtnToolLogs',
+    'BtnToolBootTwrp','BtnToolPart','BtnToolBootTwrp','BtnToolPart','BtnToolMsc','BtnToolUpdateDp','BtnToolUndoReg','BtnToolWifiBdf','BtnToolKdOn','BtnToolKdOff','BtnToolLogs',
     'BtnToolSafeBoot','BtnToolFlashA','BtnToolRestoreA',
     'BtnCopyLog','BtnOpenLogs','BtnClearLog','TxtLog',
     'TxtStatus','ProgBar','TxtElapsed'
@@ -701,7 +726,7 @@ function Append-GuiLog([string]$Line) {
 function Set-BusyState([bool]$Busy) {
     $C.BtnStartInstall.IsEnabled = -not $Busy
     $C.BtnCancelTask.IsEnabled = $Busy
-    foreach ($b in @('BtnGetPt','BtnFetchDp','BtnFetchKona','BtnBackupOnly','BtnPullVendor','BtnExtractFromBk','BtnDlGpuFw','BtnBuildUefi',
+    foreach ($b in @('BtnGetPt','BtnFetchDp','BtnFetchKona','BtnFetchRec','BtnBackupOnly','BtnPullVendor','BtnExtractFromBk','BtnDlGpuFw','BtnBuildUefi',
                      'BtnToolMsc','BtnToolUpdateDp','BtnToolUndoReg','BtnToolWifiBdf','BtnToolKdOn','BtnToolKdOff',
                      'BtnToolLogs','BtnToolSafeBoot','BtnToolFlashA','BtnToolRestoreA')) {
         $C[$b].IsEnabled = -not $Busy
@@ -752,6 +777,7 @@ function Start-PipaTask {
             . (Join-Path $CoreDir 'PipaBackup.ps1')
             . (Join-Path $CoreDir 'PipaFirmware.ps1')
             . (Join-Path $CoreDir 'PipaUefi.ps1')
+            . (Join-Path $CoreDir 'PipaPartition.ps1')
             . (Join-Path $CoreDir 'PipaDeploy.ps1')
 
             $script:PipaLogFile = $LogFile
@@ -913,6 +939,15 @@ $C.BtnBrowseKona.Add_Click({ $p = Browse-Folder 'Select WOA-Project Kona BSP Dri
 $C.BtnBrowseExtra.Add_Click({ $p = Browse-Folder 'Select optional extra drivers folder (e.g. qcpep8250)'; if ($p) { $C.TxtExtraDrv.Text = $p } })
 $C.BtnBrowseFw.Add_Click({ $p = Browse-Folder 'Select pipa firmware folder'; if ($p) { $C.TxtFwDir.Text = $p; Update-FirmwareChecklist } })
 $C.BtnBrowseUefi.Add_Click({ $p = Browse-File 'UEFI Boot Image (*.img)|*.img|All files (*.*)|*.*' 'Select Mu-pipa.img'; if ($p) { $C.TxtUefiImg.Text = $p } })
+$C.BtnBrowseRec.Add_Click({ $p = Browse-File 'Recovery Image (*.img)|*.img|All files (*.*)|*.*' 'Select TWRP / boot_partitions.img'; if ($p) { $C.TxtRecImg.Text = $p } })
+$C.BtnFetchRec.Add_Click({
+    $out = Join-Path $C.TxtWorkDir.Text.Trim() 'recovery'
+    $C.TxtRecImg.Text = Join-Path $out 'twrp-pipa.img'
+    Start-PipaTask -Name 'Download pipa TWRP recovery' -ArgsMap @{ Out = $out } -Action {
+        param($m)
+        $null = Get-PipaRecoveryImage -OutDir $m.Out
+    }
+})
 $C.BtnBrowseWork.Add_Click({ $p = Browse-Folder 'Select workspace / backup directory'; if ($p) { $C.TxtWorkDir.Text = $p } })
 $C.BtnBrowseV2.Add_Click({ $p = Browse-Folder 'Select local woa-pipa-v2 folder (optional)'; if ($p) { $C.TxtV2Dir.Text = $p } })
 
@@ -981,8 +1016,22 @@ $C.BtnStartInstall.Add_Click({
         $d = $disks[0]
         $diskDesc = "Disk #$($d.DiskNumber): $($d.FriendlyName) ($($d.SizeGiB) GiB, $($d.PartitionStyle))`n  • Partition $($d.EspPartNumber) (ESP) -> FAT32`n  • Partition $($d.WinPartNumber) (Windows) -> NTFS"
     }
-    $confirmMsg = "This will FORMAT the Windows & ESP partitions on:`n$diskDesc`n`nAll existing data on those two partitions will be erased. No other partitions are touched."
-    if (-not (Show-TypedConfirmDialog -Title 'Confirm Partition Format' -Body $confirmMsg -RequiredWord 'YES')) { return }
+    $partMode = if ($C.RbPartWinOnly.IsChecked -eq $true) { 'WindowsOnly' }
+                elseif ($C.RbPartDual.IsChecked -eq $true) { 'DualBoot' }
+                elseif ($C.RbPartSkip.IsChecked -eq $true) { 'Skip' }
+                else { 'Auto' }
+    $dualWinGiB = 120
+    [void][int]::TryParse($C.TxtDualWinGiB.Text.Trim(), [ref]$dualWinGiB)
+    if ($dualWinGiB -lt 32) { $dualWinGiB = 32 }
+
+    $partNote = switch ($partMode) {
+        'WindowsOnly' { "PARTITIONING: Replace Android userdata with esp (1 GiB) + win (full space)." }
+        'DualBoot'    { "PARTITIONING: Shrink Android userdata (will format data!) + create esp (1 GiB) + win ($dualWinGiB GiB)." }
+        'Skip'        { "PARTITIONING: Skipped (uses existing esp/win partitions)." }
+        default       { "PARTITIONING: Auto (keeps existing esp/win if found; otherwise replaces userdata with esp 1 GiB + win)." }
+    }
+    $confirmMsg = "$partNote`n`nThen FORMAT esp (FAT32) & win (NTFS) on:`n$diskDesc`n`nBackups (MD5-verified + GPT table) run automatically first. Android userdata / existing Windows data will be erased."
+    if (-not (Show-TypedConfirmDialog -Title 'Confirm Partition & Format' -Body $confirmMsg -RequiredWord 'YES')) { return }
 
     if ($C.RbFlashBootA.IsChecked -eq $true) {
         if (-not $C.TxtUefiImg.Text.Trim() -or -not (Test-Path $C.TxtUefiImg.Text.Trim())) {
@@ -1003,6 +1052,9 @@ $C.BtnStartInstall.Add_Click({
         ExtraDriversDir  = $C.TxtExtraDrv.Text.Trim()
         FirmwareDir      = $C.TxtFwDir.Text.Trim()
         UefiImagePath    = $C.TxtUefiImg.Text.Trim()
+        RecoveryImagePath = $C.TxtRecImg.Text.Trim()
+        PartitionMode    = $partMode
+        DualBootWinGiB   = $dualWinGiB
         Username         = $C.TxtUser.Text.Trim()
         Password         = $pw
         ComputerName     = $C.TxtPcName.Text.Trim()
@@ -1069,6 +1121,37 @@ $C.BtnBuildUefi.Add_Click({
 })
 
 # Tools & Recovery tab buttons
+$C.BtnToolBootTwrp.Add_Click({
+    $recDir = Join-Path $C.TxtWorkDir.Text.Trim() 'recovery'
+    $customRec = $C.TxtRecImg.Text.Trim()
+    Start-PipaTask -Name 'Download & Boot TWRP Recovery' -ArgsMap @{ RecDir = $recDir; Custom = $customRec; Pt = $DefaultPlatformTools } -Action {
+        param($m)
+        $adb = Find-PlatformTool -ToolName 'adb.exe' -CustomDir $m.Pt
+        $fb  = Find-PlatformTool -ToolName 'fastboot.exe' -CustomDir $m.Pt
+        if (-not $adb -or -not $fb) { $pt = Install-PlatformTools -DestDir 'C:\platform-tools'; $adb = Find-PlatformTool -ToolName 'adb.exe' -CustomDir $pt; $fb = Find-PlatformTool -ToolName 'fastboot.exe' -CustomDir $pt }
+        Enter-PipaTwrpRecovery -AdbPath $adb -FastbootPath $fb -RecoveryOutDir $m.RecDir -CustomRecoveryPath $m.Custom
+    }
+})
+$C.BtnToolPart.Add_Click({
+    $partMode = if ($C.RbPartWinOnly.IsChecked -eq $true) { 'WindowsOnly' }
+                elseif ($C.RbPartDual.IsChecked -eq $true) { 'DualBoot' }
+                else { 'Auto' }
+    $dualWinGiB = 120
+    [void][int]::TryParse($C.TxtDualWinGiB.Text.Trim(), [ref]$dualWinGiB)
+    if ($dualWinGiB -lt 32) { $dualWinGiB = 32 }
+    if (-not (Show-TypedConfirmDialog -Title 'Confirm Auto-Partition' -Body "This will run auto-partitioning ($partMode) on /dev/block/sda.`nA GPT backup is saved first, and Android userdata may be wiped/resized." -RequiredWord 'YES')) { return }
+    $bk = Join-Path $C.TxtWorkDir.Text.Trim() 'backup'
+    $recDir = Join-Path $C.TxtWorkDir.Text.Trim() 'recovery'
+    $customRec = $C.TxtRecImg.Text.Trim()
+    Start-PipaTask -Name "Auto-Partition Storage ($partMode)" -ArgsMap @{ Bk = $bk; RecDir = $recDir; Custom = $customRec; Mode = $partMode; WinGiB = $dualWinGiB; Pt = $DefaultPlatformTools } -Action {
+        param($m)
+        $adb = Find-PlatformTool -ToolName 'adb.exe' -CustomDir $m.Pt
+        $fb  = Find-PlatformTool -ToolName 'fastboot.exe' -CustomDir $m.Pt
+        if (-not $adb -or -not $fb) { $pt = Install-PlatformTools -DestDir 'C:\platform-tools'; $adb = Find-PlatformTool -ToolName 'adb.exe' -CustomDir $pt; $fb = Find-PlatformTool -ToolName 'fastboot.exe' -CustomDir $pt }
+        Enter-PipaTwrpRecovery -AdbPath $adb -FastbootPath $fb -RecoveryOutDir $m.RecDir -CustomRecoveryPath $m.Custom
+        $null = Invoke-PipaAutoPartition -AdbPath $adb -BackupDir $m.Bk -Mode $m.Mode -DualBootWinGiB $m.WinGiB
+    }
+})
 $C.BtnToolMsc.Add_Click({
     Start-PipaTask -Name 'Start TWRP Mass Storage (whole sda)' -ArgsMap @{ Pt = $DefaultPlatformTools } -Action {
         param($m)
