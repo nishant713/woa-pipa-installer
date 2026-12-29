@@ -1,0 +1,8 @@
+# Core Xiaomi Pad 6 (pipa) driverpack components (installed in order via offline DISM).
+# Format: <type>:<relative path under driverpack>
+inf:inf\adreno650
+inf:inf\ktz8866
+inf:inf\nt36532spi
+inf:inf\pipa-audio
+inf:inf\pipabatt
+inf:inf\pipapwr

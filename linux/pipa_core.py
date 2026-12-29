@@ -47,7 +47,8 @@ CONST = {
     "default_win_size": 241330814976,
     "max_boot_a_size": 201326592,  # 192 MiB
     "max_backup_bytes": 536870912,  # 512 MiB
-    "kona_bsp_zip_url": "https://github.com/WOA-Project/windows_silicon_qcom_kona/archive/refs/heads/main.zip",
+    "kona_bsp_commit": "22221a09e02cb7054792427af60299b1c34d3c3e",
+    "kona_bsp_zip_url": "https://github.com/WOA-Project/windows_silicon_qcom_kona/archive/22221a09e02cb7054792427af60299b1c34d3c3e.zip",
     "installer_release_api": "https://api.github.com/repos/nishant713/woa-pipa-installer/releases/latest",
     "twrp_fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/boot_partitions.img",
     "twrp_fallback_sha256": "47f8440ad8635dc0d030f2318fb6dbc85d7f106f01620396085c0565f6c944c8",
@@ -57,6 +58,7 @@ CONST = {
     "driverpack_fallback_sha256": "f3e354eb0991792a99bfbcac1990fec71d15995c2d965e0c43b4b9e973f569da",
     "pipagpu_release_api": "https://api.github.com/repos/nishant713/woa-pipa-installer/releases/tags/pipagpu-v1.0.0",
     "pipagpu_fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/pipagpu-v1.0.0/pipagpu.sys",
+    "pipagpu_fallback_sha256": "85498d784c12121d1de84945811590f8d0710fc230c8bd7adef7c9f9a7a4ce9c",
     "linux_fw_base_url": "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/qcom",
 }
 
@@ -1501,7 +1503,7 @@ def fetch_pipagpu_sys(out_dir: Path, ctx: TaskContext) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     dest = out_dir / "pipagpu.sys"
     dl_url = CONST["pipagpu_fallback_url"]
-    expected_sha = ""
+    expected_sha = CONST["pipagpu_fallback_sha256"]
     try:
         req = urllib.request.Request(CONST["pipagpu_release_api"], headers={"User-Agent": "woa-pipa-installer"})
         with urllib.request.urlopen(req, timeout=25) as resp:

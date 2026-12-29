@@ -1,0 +1,163 @@
+name: Publish Lockstep Release Bundle
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (must match release-manifest.json release_tag)'
+        required: true
+        default: 'v2026.12.29'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout woa-pipa-installer
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Determine release tag & validate release-manifest.json
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          python3 - "$TAG" <<'PY'
+          import json, sys
+          from pathlib import Path
+          tag = sys.argv[1]
+          m = json.loads(Path("release-manifest.json").read_text(encoding="utf-8"))
+          assert m["release_tag"] == tag, f"Manifest release_tag {m['release_tag']} != tag {tag}"
+          for k, rel in m["definitions"].items():
+              assert Path(rel).is_file(), f"Missing definition file for {k}: {rel}"
+          for k in ("uefi", "recovery", "pipagpu", "driverpack"):
+              assert len(m[k]["sha256"]) == 64, f"Invalid sha256 for {k}"
+          assert len(m["kona_bsp"]["commit"]) == 40, "kona_bsp.commit must be full 40-char SHA"
+          print(f"[OK] release-manifest.json valid for {tag} (kona={m['kona_bsp']['commit'][:8]})")
+          PY
+
+      - name: Assemble lockstep release assets & verify every SHA256
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          OUT="dist"
+          STAGE="bundle_stage"
+          rm -rf "$OUT" "$STAGE"
+          mkdir -p "$OUT" "$STAGE"
+
+          # 1. Build clean woa-pipa-release-<TAG>.zip (no proprietary binaries, no .git, no __pycache__)
+          for item in \
+            release-manifest.json \
+            README.md \
+            Install-Drivers.cmd \
+            Install-Drivers.ps1 \
+            Launch-PipaInstaller.cmd \
+            PipaInstaller.ps1 \
+            extract-firmware.ps1 \
+            fatlist.py \
+            core \
+            definitions \
+            guide \
+            tools \
+            linux; do
+            if [ -e "$item" ]; then
+              cp -a "$item" "$STAGE/"
+            fi
+          done
+          [ -f LICENSE ] && cp -a LICENSE "$STAGE/"
+          find "$STAGE" -name '__pycache__' -type d -exec rm -rf {} +
+          find "$STAGE" -name '*.py[cod]' -delete
+
+          BUNDLE_ZIP="$OUT/woa-pipa-release-${TAG}.zip"
+          (cd "$STAGE" && zip -r "../$BUNDLE_ZIP" . -q)
+          cp release-manifest.json "$OUT/release-manifest.json"
+
+          # 2. Download verified lockstep binary assets from existing releases (fallback_url)
+          python3 - "$OUT" <<'PY'
+          import hashlib, json, sys, urllib.request
+          from pathlib import Path
+          out = Path(sys.argv[1])
+          m = json.loads(Path("release-manifest.json").read_text(encoding="utf-8"))
+          for key in ("uefi", "recovery", "pipagpu", "driverpack"):
+              entry = m[key]
+              dest = out / entry["filename"]
+              url = entry["fallback_url"]
+              print(f"Downloading {entry['filename']} from {url} ...")
+              req = urllib.request.Request(url, headers={"User-Agent": "woa-pipa-installer-ci"})
+              with urllib.request.urlopen(req, timeout=180) as r:
+                  dest.write_bytes(r.read())
+              got = hashlib.sha256(dest.read_bytes()).hexdigest()
+              exp = entry["sha256"].lower()
+              assert got == exp, f"SHA256 mismatch for {entry['filename']}: got {got}, expected {exp}"
+              assert dest.stat().st_size == entry["size_bytes"], f"Size mismatch for {entry['filename']}: {dest.stat().st_size}"
+              print(f"[OK] {entry['filename']} ({dest.stat().st_size} B) sha256={got}")
+          PY
+
+          # 3. Generate SHA256SUMS.txt covering every asset
+          (cd "$OUT" && sha256sum \
+            "woa-pipa-release-${TAG}.zip" \
+            release-manifest.json \
+            Mu-pipa.img \
+            boot_partitions.img \
+            pipagpu.sys \
+            pipa-driverpack-v1.0.0.zip \
+            > SHA256SUMS.txt)
+          cat "$OUT/SHA256SUMS.txt"
+
+      - name: Publish GitHub Release
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          OUT="dist"
+          NOTES_FILE="release_notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          # Xiaomi Pad 6 (\`pipa\`) Windows 11 ARM64 — Lockstep Release \`${TAG}\`
+
+          Modeled on the Xiaomi Pad 5 (\`nabu\`) distribution model: **one lockstep versioned set of UEFI, recovery, signed \`pipagpu.sys\`, driverpack, declarative \`definitions/\`, canonical manual guide, and pinned Kona BSP commit.**
+
+          > **Tested OS Baseline:** Windows 11 22H2 ARM64 (Build \`22621\`)
+          > **Do NOT mix releases:** Always use the matched assets listed in \`release-manifest.json\`.
+          > **Zero proprietary redistribution:** No Windows ISO, Qualcomm Kona BSP binaries, or extracted Xiaomi firmware are included in this release.
+
+          ## What's New
+          - **Pinned Kona BSP commit:** \`22221a09e02cb7054792427af60299b1c34d3c3e\` (no more moving \`main.zip\`).
+          - **Lockstep \`release-manifest.json\`** with SHA-256 verification for every asset.
+          - **Declarative definitions** (\`definitions/Desktop/ARM64/\`) separating core (\`adreno650\`, \`ktz8866\`, \`nt36532spi\`, \`pipa-audio\`, \`pipabatt\`, \`pipapwr\`) from optional/experimental extras (\`dby-sensors\`, \`pipachg\`, \`pipadvfs\`, \`pipacam\`, \`dbyvenus\`).
+          - **Standalone offline \`Install-Drivers.cmd\` / \`Install-Drivers.ps1\`** using native Windows \`DISM /ForceUnsigned\` (supports \`-CoreOnly\`).
+          - **Signed boot-start \`pipagpu.sys\`** (\`6,528\` B, \`pipa-test.pfx\`) + local \`qcsmmu8250\` \`OFFI[5]=0xFF\` patcher (\`core/PipaSmmu.ps1\` / \`tools/patch_qcsmmu.py\`).
+          - **Canonical guides & diagnostics:** \`guide/INSTALL.md\`, \`guide/TROUBLESHOOTING.md\`, \`tools/Export-GoldenSnapshot.ps1\`, and \`tools/Collect-PipaDiag.ps1\`.
+          - *Linux installer is marked experimental until Windows offline \`DISM\` clean-install verification is complete.*
+
+          ## Quick Start (Windows PC)
+          1. Download and extract \`woa-pipa-release-${TAG}.zip\`.
+          2. GUI: right-click \`Launch-PipaInstaller.cmd\` → **Run as administrator**.
+          3. Manual/offline: \`.\Install-Drivers.ps1 -Windows F: -Esp S: -Firmware C:\pipa-work\firmware\` (see \`guide/INSTALL.md\`).
+
+          ## SHA-256 Checksums
+          \`\`\`
+          $(cat "$OUT/SHA256SUMS.txt")
+          \`\`\`
+          EOF
+
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT"/* --clobber --repo "${{ github.repository }}"
+            gh release edit "$TAG" --repo "${{ github.repository }}" --title "Xiaomi Pad 6 (pipa) Windows 11 Release ${TAG}" --notes-file "$NOTES_FILE" --latest
+          else
+            gh release create "$TAG" "$OUT"/* --repo "${{ github.repository }}" --title "Xiaomi Pad 6 (pipa) Windows 11 Release ${TAG}" --notes-file "$NOTES_FILE" --latest
+          fi

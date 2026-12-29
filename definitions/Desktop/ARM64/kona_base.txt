@@ -1,0 +1,18 @@
+# Pinned WOA-Project/windows_silicon_qcom_kona (commit 22221a09e02cb7054792427af60299b1c34d3c3e)
+# Minimal SM8250 base drivers injected offline before first boot.
+# Paths are relative to <KonaBsp>\Drivers
+SOC\System\SCM
+SOC\ACPI
+SOC\SPMI
+SOC\GPIO
+SOC\PMIC\Core
+SOC\PMIC\Apps
+SOC\PMIC\Extension
+SOC\PMIC\GPIO
+SOC\System\BusAccessModule
+SOC\Buses\GPI
+SOC\Buses\GLINK
+SOC\VoltageCurrentMonitoring
+SOC\ResetPower\ResetProtectionEnabler
+SOC\PMIC\TypeCController
+USB\TypeCPortManager

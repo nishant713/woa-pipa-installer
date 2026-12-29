@@ -1,0 +1,53 @@
+{
+  "release_tag": "v2026.12.29",
+  "device": "Xiaomi Pad 6 (pipa)",
+  "soc": "Qualcomm Snapdragon 870 (SM8250-AC)",
+  "tested_windows_build": "22621",
+  "tested_windows_label": "Windows 11 22H2 ARM64 (Build 22621)",
+  "uefi": {
+    "filename": "Mu-pipa.img",
+    "size_bytes": 2240512,
+    "sha256": "0dc5bc92d1fd3b11525d9c2fa3c623220a1b9839e2911c45f3fa0e599fabdc6f",
+    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.29/Mu-pipa.img",
+    "fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/Mu-pipa.img",
+    "notes": "GPU0._DEP trimmed strictly to {PEP0, SCM0}; QWLN/USBA _DEP trimmed"
+  },
+  "recovery": {
+    "filename": "boot_partitions.img",
+    "size_bytes": 80625664,
+    "sha256": "47f8440ad8635dc0d030f2318fb6dbc85d7f106f01620396085c0565f6c944c8",
+    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.29/boot_partitions.img",
+    "fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/boot_partitions.img"
+  },
+  "pipagpu": {
+    "filename": "pipagpu.sys",
+    "size_bytes": 6528,
+    "sha256": "85498d784c12121d1de84945811590f8d0710fc230c8bd7adef7c9f9a7a4ce9c",
+    "signed_with": "pipa-test.pfx (Thumbprint 57F096149231E9B336D8DD5520AFA016453D8E1B)",
+    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.29/pipagpu.sys",
+    "fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/pipagpu-v1.0.0/pipagpu.sys"
+  },
+  "driverpack": {
+    "filename": "pipa-driverpack-v1.0.0.zip",
+    "size_bytes": 15807416,
+    "sha256": "f3e354eb0991792a99bfbcac1990fec71d15995c2d965e0c43b4b9e973f569da",
+    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.29/pipa-driverpack-v1.0.0.zip",
+    "fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/pipa-driverpack-v1.0.0.zip",
+    "core_infs": ["adreno650", "ktz8866", "nt36532spi", "pipa-audio", "pipabatt", "pipapwr"],
+    "optional_infs": ["dby-sensors"],
+    "optional_sys": ["pipachg", "pipadvfs", "pipacam", "dbyvenus"]
+  },
+  "kona_bsp": {
+    "repo": "WOA-Project/windows_silicon_qcom_kona",
+    "commit": "22221a09e02cb7054792427af60299b1c34d3c3e",
+    "commit_date": "2026-01-04",
+    "zip_url": "https://github.com/WOA-Project/windows_silicon_qcom_kona/archive/22221a09e02cb7054792427af60299b1c34d3c3e.zip",
+    "notes": "Pinned immutable commit; SOC\\SMMU is patched locally at install time (never redistributed)"
+  },
+  "definitions": {
+    "kona_base": "definitions/Desktop/ARM64/kona_base.txt",
+    "kona_full": "definitions/Desktop/ARM64/kona_full.txt",
+    "pipa_core": "definitions/Desktop/ARM64/pipa_core.txt",
+    "pipa_optional": "definitions/Desktop/ARM64/pipa_optional.txt"
+  }
+}

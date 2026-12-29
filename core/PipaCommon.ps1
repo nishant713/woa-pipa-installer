@@ -14,12 +14,15 @@ $script:PIPA_CONST = @{
     MuSiliciumCommit = 'fb4efb37b4ac289ce83ad94c7acb73defb87955c'
     SiliciumAcpiCommit = '8c4cdc43abf23cffdeb588621126253bb2c559da'
     WoaPipaV2Repo    = 'https://github.com/nishant713/woa-pipa-v2.git'
-    KonaBspZipUrl    = 'https://github.com/WOA-Project/windows_silicon_qcom_kona/archive/refs/heads/main.zip'
+    KonaBspCommit    = '22221a09e02cb7054792427af60299b1c34d3c3e'
+    KonaBspZipUrl    = 'https://github.com/WOA-Project/windows_silicon_qcom_kona/archive/22221a09e02cb7054792427af60299b1c34d3c3e.zip'
     InstallerReleaseApi = 'https://api.github.com/repos/nishant713/woa-pipa-installer/releases/latest'
     PipaTwrpFallbackUrl = 'https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/boot_partitions.img'
     PipaTwrpFallbackSha256 = '47f8440ad8635dc0d030f2318fb6dbc85d7f106f01620396085c0565f6c944c8'
     PipaUefiFallbackUrl = 'https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/Mu-pipa.img'
     PipaUefiFallbackSha256 = '0dc5bc92d1fd3b11525d9c2fa3c623220a1b9839e2911c45f3fa0e599fabdc6f'
+    PipaGpuFallbackUrl = 'https://github.com/nishant713/woa-pipa-installer/releases/download/pipagpu-v1.0.0/pipagpu.sys'
+    PipaGpuFallbackSha256 = '85498d784c12121d1de84945811590f8d0710fc230c8bd7adef7c9f9a7a4ce9c'
     LinuxFwBaseUrl   = 'https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/qcom'
 }
 

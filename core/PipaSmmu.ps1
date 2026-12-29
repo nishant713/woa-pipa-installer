@@ -19,7 +19,7 @@ function Get-PipaGpuHelperSys {
     $dest = Join-Path $OutDir 'pipagpu.sys'
     $apiUrl = 'https://api.github.com/repos/nishant713/woa-pipa-installer/releases/tags/pipagpu-v1.0.0'
     $dlUrl  = 'https://github.com/nishant713/woa-pipa-installer/releases/download/pipagpu-v1.0.0/pipagpu.sys'
-    $expectedSha = ''
+    $expectedSha = '85498d784c12121d1de84945811590f8d0710fc230c8bd7adef7c9f9a7a4ce9c'
 
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12

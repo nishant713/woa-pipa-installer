@@ -62,6 +62,15 @@ jobs:
           print(f"[OK] {len(xaml_names)} XAML controls, confirm modal, unattend.xml, msc_sda.sh, launch-pipa-installer.sh")
           PY
           python3 -m py_compile tools/audit_driverpack.py tools/patch_gpu_dep.py tools/patch_qcsmmu.py fatlist.py linux/pipa_bcd.py linux/pipa_core.py linux/pipa_installer_gui.py
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          m = json.loads(Path("release-manifest.json").read_text(encoding="utf-8"))
+          for k, rel in m["definitions"].items():
+              assert Path(rel).is_file(), f"Missing definition {k}: {rel}"
+          assert len(m["kona_bsp"]["commit"]) == 40
+          print(f"[OK] release-manifest.json ({m['release_tag']}) and {len(m['definitions'])} definition files")
+          PY
           python3 tools/patch_gpu_dep.py --self-check
           python3 tools/patch_qcsmmu.py --self-check
           python3 linux/pipa_installer_gui.py --self-check

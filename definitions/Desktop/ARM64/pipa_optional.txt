@@ -1,0 +1,10 @@
+# Optional / experimental Xiaomi Pad 6 (pipa) driverpack components.
+# Separated from core (matching nabu's model) so core bring-up stays deterministic.
+# Pass -CoreOnly to Install-Drivers.ps1 to skip these during debugging.
+# Format: <type>:<relative path under driverpack>
+inf:inf\dby-sensors
+sys:sys\pipachg
+sys:sys\pipadvfs
+sys:sys\pipacam
+sys:sys\dbyvenus
+app:app\pipavcam.dll

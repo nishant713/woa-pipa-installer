@@ -76,17 +76,23 @@
 | `core/PipaFirmware.ps1` | FAT12/16/32 extractor (`modem_a`/`bluetooth_a` images or disk), `/vendor/firmware` + `persist` adb pull, `linux-firmware` fetch, exact-path deploy, Wi-Fi BDF swap |
 | `core/PipaUefi.ps1` | Auto-download/SHA256-verify `Mu-pipa.img`, local WSL2 Mu-Silicium builder, image validator, `fastboot boot`, guarded `boot_a` flash/restore |
 | `core/PipaPartition.ps1` | Auto TWRP recovery download/temporary boot + safe 4096-byte aligned GPT partitioning (`Auto`, `WindowsOnly`, `DualBoot`, `Skip`) with GPT backup |
-| `core/PipaSmmu.ps1` | Downloads boot-start `pipagpu.sys` helper and locally patches Kona BSP `SOC\SMMU` (`OFFI[5]=0xFF` + skip-`0xFF` guard, PE checksum) |
+| `release-manifest.json` | Lockstep release pins (`v2026.12.29`, tested Windows build `22621`, `Mu-pipa.img`, `boot_partitions.img`, signed `pipagpu.sys`, `pipa-driverpack`, pinned Kona BSP commit `22221a09`) |
+| `Install-Drivers.cmd` / `.ps1` | Standalone offline Windows `DISM /ForceUnsigned` installer driven by `definitions/Desktop/ARM64/` (supports `-CoreOnly`) |
+| `definitions/Desktop/ARM64/` | Declarative driver lists (`kona_base.txt`, `kona_full.txt`, `pipa_core.txt`, `pipa_optional.txt`) separating core from optional/experimental drivers |
+| `guide/INSTALL.md` / `TROUBLESHOOTING.md` | Canonical versioned manual install guide and exact error-to-fix reference (modeled on `nabu`) |
+| `tools/Export-GoldenSnapshot.ps1` | Read-only working-tablet state dumper (OS build, non-MS driver SHA-256, services, `ACPI\QCOM*`, firmware manifest, BCD) |
+| `tools/Collect-PipaDiag.ps1` | One-click user bug-report diagnostic collector (`C:\pipa-logs\pipa-diag-*.zip`) |
+| `core/PipaSmmu.ps1` | Downloads signed boot-start `pipagpu.sys` helper and locally patches Kona BSP `SOC\SMMU` (`OFFI[5]=0xFF` + skip-`0xFF` guard, PE checksum) |
 | `core/PipaDeploy.ps1` | Format, DISM apply with live `%`, `unattend.xml` + optional auto-`firstboot.ps1`, offline registry, `bcdboot`/`bcdedit`, Kona BSP + `driverpack` injection (`HKLM\PIPAOFF`), KDNET toggle, log collector |
-| `drivers/pipagpu/pipagpu.c` | Minimal open-source boot-start CX/SMMU clock helper (`Group=Base`, `Start=0`) built cleanly via GitHub Actions (`build-pipagpu.yml`) |
+| `drivers/pipagpu/pipagpu.c` | Minimal open-source boot-start CX/SMMU clock helper (`Group=Base`, `Start=0`) built & test-signed via GitHub Actions (`build-pipagpu.yml`) |
 | `tools/patch_qcsmmu.py` | Local zero-redistribution `qcsmmu8250` patcher used by the Linux installer (mirrors `core/PipaSmmu.ps1`) |
-| `linux/launch-pipa-installer.sh` | Linux launcher with distro dependency check and display-preserving `sudo -E`/`pkexec` elevation |
-| `linux/pipa_installer_gui.py` | Dark-themed `tkinter`/`ttk` 4-tab Linux GUI with live device pills, typed confirm dialogs & `--self-check` |
-| `linux/pipa_core.py` | Linux backend matching the 11-step pipeline (`wimlib-imagex`, `mkfs`, `hivexregedit`, FAT12/16/32 extractor, `linux_postinstall.ps1` staging) |
+| `linux/launch-pipa-installer.sh` | **Experimental** Linux launcher with distro dependency check and display-preserving `sudo -E`/`pkexec` elevation |
+| `linux/pipa_installer_gui.py` | **Experimental** dark-themed `tkinter`/`ttk` 4-tab Linux GUI with live device pills, typed confirm dialogs & `--self-check` |
+| `linux/pipa_core.py` | **Experimental** Linux backend (`wimlib-imagex`, `mkfs`, `hivexregedit`, FAT12/16/32 extractor, `linux_postinstall.ps1` staging) |
 | `linux/pipa_bcd.py` | Pure-Python GPT GUID parser + offline Windows 11 ARM64 BCD/EFI builder (`BCD-Template` + `hivexregedit`) |
 | `core/msc_sda.sh` | TWRP USB mass storage gadget script (whole `/dev/block/sda`, keeps `adb`) |
-| `core/batch_full.txt` | Core Kona BSP + I2C/SPI/UART/PCIe/WLAN/BT/USBHost driver list (excludes conflicting DXKM/PEP and raw stock SMMU/IOMMU) |
-| `core/batch_base.txt` | Minimal known-good Kona BSP base driver list |
+| `core/batch_full.txt` | Legacy Kona BSP full list (mirrors `definitions/Desktop/ARM64/kona_full.txt`) |
+| `core/batch_base.txt` | Legacy Kona BSP base list (mirrors `definitions/Desktop/ARM64/kona_base.txt`) |
 | `extract-firmware.ps1` | Standalone firmware extraction script |
 | `fatlist.py` | Standalone FAT image lister |
 

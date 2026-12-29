@@ -1,0 +1,33 @@
+# Pinned WOA-Project/windows_silicon_qcom_kona (commit 22221a09e02cb7054792427af60299b1c34d3c3e)
+# Core + peripheral buses & radios injected offline before first boot.
+# Paths are relative to <KonaBsp>\Drivers
+SOC\System\SCM
+SOC\ACPI
+SOC\SPMI
+SOC\GPIO
+SOC\PMIC\Core
+SOC\PMIC\Apps
+SOC\PMIC\Extension
+SOC\PMIC\GPIO
+SOC\System\BusAccessModule
+SOC\Buses\GPI
+SOC\Buses\GLINK
+SOC\VoltageCurrentMonitoring
+SOC\ResetPower\ResetProtectionEnabler
+SOC\PMIC\TypeCController
+USB\TypeCPortManager
+
+SOC\I2C
+SOC\SPI
+SOC\UART
+SOC\PCIe
+WLAN
+Bluetooth\BTFMUART
+Bluetooth\AddVSCRegistry
+USBHost
+
+# Excluded intentionally:
+#   Graphics\DXKM       (replaced by pipa adreno650)
+#   SOC\IOMMU           (not required with patched Mu-pipa.img GPU0._DEP)
+#   SOC\SMMU            (NEVER inject raw stock qcsmmu8250; patched locally via core/PipaSmmu.ps1 or tools/patch_qcsmmu.py)
+#   SOC\PowerManagement (replaced by open-source QualcommPEP qcpep8250 if supplied)
