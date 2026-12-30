@@ -1,5 +1,5 @@
 {
-  "release_tag": "v2026.12.29",
+  "release_tag": "v2026.12.30",
   "device": "Xiaomi Pad 6 (pipa)",
   "soc": "Qualcomm Snapdragon 870 (SM8250-AC)",
   "tested_windows_build": "22621",
@@ -7,16 +7,15 @@
   "uefi": {
     "filename": "Mu-pipa.img",
     "size_bytes": 2240512,
-    "sha256": "0dc5bc92d1fd3b11525d9c2fa3c623220a1b9839e2911c45f3fa0e599fabdc6f",
-    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.29/Mu-pipa.img",
-    "fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/Mu-pipa.img",
-    "notes": "GPU0._DEP trimmed strictly to {PEP0, SCM0}; QWLN/USBA _DEP trimmed"
+    "sha256": "f04e8106b6ae51134760ad672a9f3dcdc5581aff580b61bbf72660a3ef60e16a",
+    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.30/Mu-pipa.img",
+    "notes": "PCIe SID table fix for Wi-Fi code 10; GPU0/QWLN/USBA _DEP trimmed"
   },
   "recovery": {
     "filename": "boot_partitions.img",
     "size_bytes": 80625664,
     "sha256": "47f8440ad8635dc0d030f2318fb6dbc85d7f106f01620396085c0565f6c944c8",
-    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.29/boot_partitions.img",
+    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.30/boot_partitions.img",
     "fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/boot_partitions.img"
   },
   "pipagpu": {
@@ -24,18 +23,36 @@
     "size_bytes": 6528,
     "sha256": "85498d784c12121d1de84945811590f8d0710fc230c8bd7adef7c9f9a7a4ce9c",
     "signed_with": "pipa-test.pfx (Thumbprint 57F096149231E9B336D8DD5520AFA016453D8E1B)",
-    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.29/pipagpu.sys",
+    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.30/pipagpu.sys",
     "fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/pipagpu-v1.0.0/pipagpu.sys"
   },
   "driverpack": {
-    "filename": "pipa-driverpack-v1.0.0.zip",
-    "size_bytes": 15807416,
-    "sha256": "f3e354eb0991792a99bfbcac1990fec71d15995c2d965e0c43b4b9e973f569da",
-    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.29/pipa-driverpack-v1.0.0.zip",
-    "fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/pipa-driverpack-v1.0.0.zip",
-    "core_infs": ["adreno650", "ktz8866", "nt36532spi", "pipa-audio", "pipabatt", "pipapwr"],
-    "optional_infs": ["dby-sensors"],
-    "optional_sys": ["pipachg", "pipadvfs", "pipacam", "dbyvenus"]
+    "filename": "pipa-driverpack-v2026.12.30.zip",
+    "size_bytes": 38006846,
+    "sha256": "acf27bdbbb4abc175c59f19708457708da14b2fe3851b05cf6a2ff326eb11a9c",
+    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.30/pipa-driverpack-v2026.12.30.zip",
+    "core_infs": [
+      "qcpep8250",
+      "adreno650",
+      "ktz8866",
+      "nt36532spi",
+      "pipa-audio",
+      "pipabatt",
+      "pipapwr"
+    ],
+    "optional_infs": [
+      "dby-sensors"
+    ],
+    "optional_sys": [
+      "pipachg",
+      "pipadvfs",
+      "pipacam",
+      "dbyvenus",
+      "pipausbc",
+      "btrail",
+      "wlpwr",
+      "sidfix"
+    ]
   },
   "kona_bsp": {
     "repo": "WOA-Project/windows_silicon_qcom_kona",
