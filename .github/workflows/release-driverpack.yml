@@ -26,6 +26,16 @@ on:
         required: false
         default: '10.0.26100.6584'
         type: string
+      overlay_pvt_latest:
+        description: 'Overlay latest tablet-tested signed binaries from woa-pipa-pvt onto driverpack/'
+        required: false
+        default: true
+        type: boolean
+      pvt_ref:
+        description: 'Ref/commit of nishant713/woa-pipa-pvt'
+        required: false
+        default: 'main'
+        type: string
 
 permissions:
   contents: write
@@ -54,12 +64,23 @@ jobs:
               throw 'Missing PVT_REPO_TOKEN secret (fine-grained GitHub PAT with contents:read on nishant713/woa-pipa-pvt).'
           }
 
-      - name: Checkout driverpack from private woa-pipa-pvt
+      - name: Checkout driverpack & latest signed outputs from private woa-pipa-pvt
         uses: actions/checkout@v4
         with:
           repository: nishant713/woa-pipa-pvt
+          ref: ${{ inputs.pvt_ref }}
           token: ${{ secrets.PVT_REPO_TOKEN }}
-          sparse-checkout: driverpack
+          sparse-checkout: |
+            driverpack
+            a650/out
+            a650/umd/gl
+            dbyvenus/out
+            nt36532spi/out
+            pipa-audio-mic/out
+            pipapwr/out
+            pipausbc/out
+            pipausbsw/out
+            pipamtp/out
           path: pvt_src
 
       - name: Download clean pipabatt-clean-arm64 artifact
@@ -73,6 +94,159 @@ jobs:
         run: |
           Copy-Item -LiteralPath 'clean_pipabatt\pipabatt.sys' -Destination 'pvt_src\driverpack\inf\pipabatt\pipabatt.sys' -Force
           Write-Host '[OK] Replaced inf\pipabatt\pipabatt.sys with clean build.'
+
+      - name: Overlay latest signed tablet builds from woa-pipa-pvt
+        if: ${{ inputs.overlay_pvt_latest }}
+        shell: powershell
+        env:
+          PFX_B64: ${{ secrets.PIPA_TEST_PFX_BASE64 }}
+          PFX_PWD: ${{ secrets.PIPA_TEST_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dp = Join-Path $PWD 'pvt_src\driverpack'
+          $pvt = Join-Path $PWD 'pvt_src'
+
+          # 1. Core + optional signed kernel drivers
+          $overlays = @(
+              @{ Src = 'a650\out\Adreno650_123.sys';                 Dst = 'inf\adreno650\Adreno650.sys';       Note = 'KMD 1.0.0.123 (copy timeout fix, DirectScan, DP, REFGEN)' },
+              @{ Src = 'pipa-audio-mic\out\pipa-audio_signed.sys';   Dst = 'inf\pipa-audio\pipa-audio.sys';     Note = '57-reg amp setup, 0 dB, 0.95 scale, 0xCE fix, opt-in mic (flag_mic)' },
+              @{ Src = 'nt36532spi\out\nt36532spi_ds3_signed.sys';   Dst = 'inf\nt36532spi\nt36532spi.sys';     Note = 'ds3 (auto-reload when <0xA3, opt-in SleepAfterSec)' },
+              @{ Src = 'pipapwr\out\pipapwr_bt1_signed.sys';         Dst = 'inf\pipapwr\pipapwr.sys';           Note = 'bt1 (opt-in BT standby off via StandbyOff=1)' },
+              @{ Src = 'dbyvenus\out\dbyvenus_v3_signed.sys';        Dst = 'sys\dbyvenus.sys';                  Note = 'v3 (VP9, address translation, fast I/O direct copy, hot-stop)' },
+              @{ Src = 'pipausbc\out\pipausbc4_signed.sys';          Dst = 'sys\pipausbc.sys';                  Note = 'v4 (USB-C 5V/PD/DP/REFGEN/role-switch IPC; default Mode=0 look-only)' }
+          )
+          foreach ($o in $overlays) {
+              $src = Join-Path $pvt $o.Src
+              $dst = Join-Path $dp $o.Dst
+              if (-not (Test-Path -LiteralPath $src)) {
+                  throw "Missing expected pvt overlay binary: $src"
+              }
+              New-Item -ItemType Directory -Force (Split-Path $dst -Parent) | Out-Null
+              Copy-Item -LiteralPath $src -Destination $dst -Force
+              Write-Host "[OK] Overlaid $($o.Dst) ($((Get-Item -LiteralPath $dst).Length) B) - $($o.Note)"
+          }
+
+          # 2. Update adreno650.inf DriverVer to match KMD 1.0.0.123
+          $a650Dir = Join-Path $dp 'inf\adreno650'
+          $a650Inf = Join-Path $a650Dir 'adreno650.inf'
+          $infText = [IO.File]::ReadAllText($a650Inf)
+          $infText = $infText -replace 'DriverVer=.*', 'DriverVer=12/30/2026,1.0.0.123'
+          [IO.File]::WriteAllText($a650Inf, $infText, [Text.Encoding]::ASCII)
+
+          # Regenerate & sign Adreno650.cat if Inf2Cat.exe is available; otherwise drop stale catalog
+          $inf2cat = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter 'Inf2Cat.exe' -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending | Select-Object -First 1
+          $catPath = Join-Path $a650Dir 'Adreno650.cat'
+          if ($inf2cat) {
+              Write-Host "Regenerating Adreno650.cat with $($inf2cat.FullName) ..."
+              & $inf2cat.FullName "/driver:$a650Dir" /os:10_VB_ARM64,10_NI_ARM64
+              if ($LASTEXITCODE -ne 0) { throw "Inf2Cat failed ($LASTEXITCODE)" }
+              if ($env:PFX_B64) {
+                  $pfx = Join-Path $env:RUNNER_TEMP 'pipa-test.pfx'
+                  [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
+                  try {
+                      $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter 'signtool.exe' -ErrorAction SilentlyContinue |
+                          Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+                      if (-not $signtool) { throw 'signtool.exe not found' }
+                      $sArgs = @('sign', '/fd', 'sha256', '/f', $pfx)
+                      if ($env:PFX_PWD) { $sArgs += @('/p', $env:PFX_PWD) }
+                      $sArgs += $catPath
+                      & $signtool.FullName @sArgs
+                      if ($LASTEXITCODE -ne 0) { throw "signtool Adreno650.cat failed ($LASTEXITCODE)" }
+                      Write-Host '[OK] Regenerated and test-signed Adreno650.cat'
+                  } finally {
+                      if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx -Force }
+                  }
+              }
+          } else {
+              Write-Host '::warning::Inf2Cat.exe not found on runner; removing stale Adreno650.cat and CatalogFile line so pnputil/DISM will not hit hash mismatch.'
+              if (Test-Path -LiteralPath $catPath) { Remove-Item -LiteralPath $catPath -Force }
+              $infText = ([IO.File]::ReadAllText($a650Inf)) -replace '(?m)^CatalogFile=Adreno650\.cat\r?\n', ''
+              [IO.File]::WriteAllText($a650Inf, $infText, [Text.Encoding]::ASCII)
+          }
+
+          # 3. Safe default service registration for pipausbc.sys (Mode=0 look-only, Start=3 demand, AutoRole=0)
+          $usbcReg = @"
+          Windows Registry Editor Version 5.00
+
+          [HKEY_LOCAL_MACHINE\PIPAOFF\ControlSet001\Services\pipausbc]
+          "Type"=dword:00000001
+          "Start"=dword:00000003
+          "ErrorControl"=dword:00000001
+          "DisplayName"="pipa USB-C controller (pipausbc v4)"
+          "ImagePath"=hex(2):53,00,79,00,73,00,74,00,65,00,6d,00,33,00,32,00,5c,00,64,00,\
+            72,00,69,00,76,00,65,00,72,00,73,00,5c,00,70,00,69,00,70,00,61,00,75,00,73,\
+            00,62,00,63,00,2e,00,73,00,79,00,73,00,00,00
+
+          [HKEY_LOCAL_MACHINE\PIPAOFF\ControlSet001\Services\pipausbc\Parameters]
+          "Mode"=dword:00000000
+          "LimitMa"=dword:000005dc
+          "SinkPd"=dword:00000000
+          "Vconn"=dword:00000001
+          "Publish"=dword:00000000
+          "Refgen"=dword:00000001
+          "AutoRole"=dword:00000000
+          "@
+          [IO.File]::WriteAllText((Join-Path $dp 'sys\pipausbc.reg'), ($usbcReg -replace "`r?`n", "`r`n") + "`r`n", [Text.Encoding]::Unicode)
+          Write-Host '[OK] Wrote safe default sys\pipausbc.reg (Start=3, Mode=0 look-only, AutoRole=0)'
+
+          # 4. Stage opt-in OpenGL 4.6 (Zink) + 32-bit D3D11/Vulkan DLLs under app\gl\
+          $glDst = Join-Path $dp 'app\gl'
+          New-Item -ItemType Directory -Force $glDst | Out-Null
+          $glFiles = @(
+              'adreno740_ogl.dll',
+              'adreno740_ogl_zink.dll',
+              'adreno740_ogl_zink_x64.dll',
+              'adreno740_ogl_x86.dll',
+              'adreno740_ogl_zink_x86.dll',
+              'vulkan_freedreno_x86.dll',
+              'adreno740_d3d11umd_x86.dll'
+          )
+          foreach ($f in $glFiles) {
+              $src = Join-Path $pvt "a650\umd\gl\bin\$f"
+              if (-not (Test-Path -LiteralPath $src)) { throw "Missing GL/x86 DLL: $src" }
+              Copy-Item -LiteralPath $src -Destination (Join-Path $glDst $f) -Force
+          }
+          $glInstSrc = Join-Path $pvt 'a650\umd\gl\glinst.ps1'
+          $glInstTxt = [IO.File]::ReadAllText($glInstSrc)
+          $glInstTxt = $glInstTxt -replace "\`$src='C:\\elish\\gl'", "`$src=`$PSScriptRoot"
+          [IO.File]::WriteAllText((Join-Path $glDst 'glinst.ps1'), $glInstTxt, [Text.Encoding]::ASCII)
+          Write-Host '[OK] Staged opt-in OpenGL 4.6 (Zink) + 32-bit D3D11/Vulkan under app\gl\'
+
+          # 5. Stage opt-in USB role switch + MTP helper executables under app\usb\
+          $usbDst = Join-Path $dp 'app\usb'
+          New-Item -ItemType Directory -Force $usbDst | Out-Null
+          Copy-Item -LiteralPath (Join-Path $pvt 'pipausbsw\out\pipausbsw.exe') -Destination (Join-Path $usbDst 'pipausbsw.exe') -Force
+          Copy-Item -LiteralPath (Join-Path $pvt 'pipamtp\out\pipamtp.exe') -Destination (Join-Path $usbDst 'pipamtp.exe') -Force
+          Write-Host '[OK] Staged opt-in pipausbsw.exe + pipamtp.exe under app\usb\'
+
+          # 6. Write concise component summary inside driverpack
+          $pvtSha = (git -C $pvt rev-parse --short HEAD)
+          $notesTxt = @"
+          pipa driverpack overlay (from nishant713/woa-pipa-pvt @ $pvtSha)
+
+          Updated signed kernel drivers (all signed with pipa-test.cer 57F096149231E9B336D8DD5520AFA016453D8E1B):
+          - inf\adreno650\Adreno650.sys  : 1.0.0.123 (copy timeout recovery, DirectScan, DisplayPort, REFGEN fix)
+            Opt-in HKLM\SYSTEM\CurrentControlSet\Services\Adreno650\Parameters:
+              DirectScan  = 2 (direct scanout, 0 torn frames, ~27% less power on motion; default 0)
+              DisplayPort = 1 (DisplayPort over USB-C; default 0)
+          - inf\pipa-audio\pipa-audio.sys: restored 57-reg amp setup, 0 dB master vol, 0.95 scale, 0xCE unload fix, opt-in mic
+            Opt-in mic: create non-empty System32\drivers\pipa-audio\flag_mic
+          - inf\nt36532spi\nt36532spi.sys: ds3 (auto-reload when firmware stuck <0xA3; opt-in SleepAfterSec)
+          - inf\pipapwr\pipapwr.sys      : bt1 (BT radio off/on in standby; opt-in StandbyOff=1, OffDelaySec=10)
+          - sys\dbyvenus.sys             : v3 (VP9, address translation, fast I/O direct copy, hot-stop)
+          - sys\pipausbc.sys             : v4 (USB-C 5V/PD/DP/REFGEN/role-switch IPC; safe default Start=3, Mode=0, AutoRole=0)
+
+          Opt-in extras (not auto-enabled on clean install):
+          - app\gl\ (staged to C:\pipa\gl\)  : OpenGL 4.6 (Zink) + 32-bit D3D11/Vulkan (run glinst.ps1 as Admin; -Undo reverts)
+          - app\usb\ (staged to C:\pipa\usb\): pipausbsw.exe + pipamtp.exe (needs pipausbc v4 running with AutoRole=1)
+
+          Not included in this overlay (no prebuilt signed .sys yet or untested):
+          - pipachg 3 (source only, marked untested)
+          - pipadvfs v2 (source only, no prebuilt .sys)
+          - pipawifi.exe (requires wlpwr + sidfix drivers, no prebuilt signed .sys)
+          "@
+          [IO.File]::WriteAllText((Join-Path $dp 'DRIVERPACK_NOTES.txt'), $notesTxt, [Text.Encoding]::ASCII)
 
       - name: Audit and package pipa-driverpack zip
         shell: powershell
@@ -92,14 +266,44 @@ jobs:
           }
           & .\tools\Package-DriverPackRelease.ps1 @pkgParams
 
-      - name: Create DRAFT GitHub Release
-        shell: powershell
+      - name: Create or update DRAFT GitHub Release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           VER: ${{ inputs.version }}
           AGPL_URL: ${{ inputs.agpl_source_url }}
+          OVERLAY: ${{ inputs.overlay_pvt_latest }}
         run: |
-          $zip = Join-Path $PWD "dist\pipa-driverpack-$($env:VER).zip"
-          $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
-          $notes = "pipa-driverpack $($env:VER) (draft - review & test on clean install before publishing)`n`nSHA256: ``$sha```nAGPL source: $($env:AGPL_URL)"
-          gh release create $env:VER $zip --draft --repo ${{ github.repository }} --title "pipa driver pack $($env:VER)" --notes $notes
+          set -euo pipefail
+          ZIP="dist/pipa-driverpack-${VER}.zip"
+          SHA="$(sha256sum "$ZIP" | awk '{print $1}')"
+          NOTES="release_notes.md"
+          cat > "$NOTES" <<EOF
+          pipa-driverpack ${VER} (draft - review & test on clean install before publishing)
+
+          SHA256: \`${SHA}\`
+          AGPL source: ${AGPL_URL}
+          EOF
+          if [ "$OVERLAY" = "true" ]; then
+            cat >> "$NOTES" <<'EOF'
+
+          > **AGPL-3.0 Notice before publishing publicly:** This draft overlays `Adreno650_123.sys` (KMD 1.0.0.123). Public `woa-pipa-v2` currently has KMD patches up to `1.0.0.119`. Push `1.0.0.120`-`1.0.0.123` source from `a650/a650-kmd.bundle` to public `woa-pipa-v2` and update `AGPL_SOURCE_NOTICE` before un-drafting this release.
+
+          ### Included Updates (from `woa-pipa-pvt` tablet-signed builds)
+          - `Adreno650.sys` **1.0.0.123** (copy timeout recovery, DirectScan, DisplayPort, REFGEN fix)
+          - `pipa-audio.sys` (restored 57-reg amp setup, 0 dB master volume, 0.95 scale crackle workaround, 0xCE fix, opt-in mic via `flag_mic`)
+          - `nt36532spi.sys` **ds3** (auto-reload when firmware stuck <0xA3; opt-in deep sleep)
+          - `pipapwr.sys` **bt1** (opt-in BT radio off/on in standby, saves ~14 mA)
+          - `dbyvenus.sys` **v3** (VP9, address translation, fast I/O direct copy, hot-stop)
+          - `pipausbc.sys` **v4** (safe default: `Start=3`, `Mode=0` look-only, `AutoRole=0`)
+          - Opt-in `app/gl/` (OpenGL 4.6 Zink + 32-bit D3D11/Vulkan + `glinst.ps1`)
+          - Opt-in `app/usb/` (`pipausbsw.exe` + `pipamtp.exe`)
+          - Clean CI-rebuilt `pipabatt.sys` from `woa-pipa-v2`
+          EOF
+          fi
+          if gh release view "$VER" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$VER" "$ZIP" --clobber --repo "${{ github.repository }}"
+            gh release edit "$VER" --repo "${{ github.repository }}" --title "pipa driver pack ${VER}" --notes-file "$NOTES" --draft
+          else
+            gh release create "$VER" "$ZIP" --draft --repo "${{ github.repository }}" --title "pipa driver pack ${VER}" --notes-file "$NOTES"
+          fi

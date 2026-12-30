@@ -220,6 +220,13 @@ try {
         }
     }
     Write-PipaLog 'Copied firstboot.ps1, pipa-test.cer, and pipavcam_setup.exe -> C:\pipa\.' 'OK'
+    foreach ($sub in @('gl', 'usb')) {
+        $subSrc = Join-Path $DriverPack "app\$sub"
+        if (Test-Path -LiteralPath $subSrc) {
+            Copy-Item -LiteralPath $subSrc -Destination (Join-Path "$w\pipa" $sub) -Recurse -Force
+            Write-PipaLog "Staged opt-in app\$sub -> C:\pipa\$sub\." 'OK'
+        }
+    }
 
     # 8. Optional offline base registry + firmware + BCD
     if (-not $SkipReg) {

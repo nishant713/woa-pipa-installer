@@ -7,4 +7,5 @@ sys:sys\pipachg
 sys:sys\pipadvfs
 sys:sys\pipacam
 sys:sys\dbyvenus
+sys:sys\pipausbc
 app:app\pipavcam.dll

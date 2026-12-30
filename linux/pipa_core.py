@@ -1694,6 +1694,11 @@ def stage_driverpack_and_kona(
             if f.is_file():
                 shutil.copy2(f, pipa_dir / f.name)
         ctx.log("Copied firstboot.ps1, pipa-test.cer, pipavcam_setup.exe -> C:\\pipa\\", "OK")
+        for sub in ("gl", "usb"):
+            sub_src = driverpack_dir / "app" / sub
+            if sub_src.is_dir():
+                shutil.copytree(sub_src, pipa_dir / sub, dirs_exist_ok=True)
+                ctx.log(f"Staged opt-in app/{sub} -> C:\\pipa\\{sub}\\", "OK")
 
     return has_kona, has_extra, has_dp
 
