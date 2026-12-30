@@ -28,8 +28,8 @@
   },
   "driverpack": {
     "filename": "pipa-driverpack-v2026.12.30.zip",
-    "size_bytes": 38006846,
-    "sha256": "acf27bdbbb4abc175c59f19708457708da14b2fe3851b05cf6a2ff326eb11a9c",
+    "size_bytes": 38006863,
+    "sha256": "65903d75b6127e51fd1efbf46419f237ab75cab5d31ac3d811ad5ead5d3b257f",
     "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.30/pipa-driverpack-v2026.12.30.zip",
     "core_infs": [
       "qcpep8250",
