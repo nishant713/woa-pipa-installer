@@ -1,7 +1,8 @@
-# Xiaomi Pad 6 (`pipa`) — Canonical Windows 11 ARM64 Install Guide (`v2026.12.29`)
+# Xiaomi Pad 6 (`pipa`) — Canonical Windows 11 ARM64 Install Guide (`v2026.12.30`)
 
 This guide follows the same lockstep, versioned model as Xiaomi Pad 5 (`nabu`): **matched UEFI + recovery + signed `pipagpu.sys` + driver pack + pinned Kona BSP commit + one offline Windows DISM path**.
 
+> **Test release:** a complete clean install has not been confirmed yet. Read [`RELEASE_NOTES.md`](RELEASE_NOTES.md) first and keep your backups.
 > **Tested OS Baseline:** **Windows 11 22H2 ARM64 (Build `22621`)**. Newer builds (24H2/25H2) are currently untested.
 > **Only Tablet Prerequisite:** Unlocked bootloader.
 > **Do NOT mix releases:** Always use the `Mu-pipa.img`, `pipagpu.sys`, and `pipa-driverpack` pinned in [`release-manifest.json`](../release-manifest.json).
@@ -12,11 +13,11 @@ This guide follows the same lockstep, versioned model as Xiaomi Pad 5 (`nabu`): 
 
 | Asset | Purpose |
 |---|---|
-| `woa-pipa-release-v2026.12.29.zip` | Installer, `Install-Drivers.cmd/.ps1`, declarative `definitions/`, guides & diagnostic tools |
+| `woa-pipa-release-v2026.12.30.zip` | Installer, `Install-Drivers.cmd/.ps1`, declarative `definitions/`, guides & diagnostic tools |
 | `Mu-pipa.img` | Project Mu UEFI (`GPU0._DEP` trimmed to `{PEP0, SCM0}`) |
 | `boot_partitions.img` | TWRP recovery image for temporary `fastboot boot` + backup/partitioning |
 | `pipagpu.sys` | Open-source boot-start CX/SMMU helper (**test-signed** with `pipa-test.pfx` for `winload.efi` `Start=0`) |
-| `pipa-driverpack-v1.0.0.zip` | Pinned `pipa` driverpack (`core` + `optional` drivers) |
+| `pipa-driverpack-v2026.12.30.zip` | Pinned `pipa` driverpack (`core` + `optional` drivers) |
 
 *(No Windows ISO, proprietary Qualcomm Kona BSP binaries, or extracted Xiaomi firmware are redistributed in GitHub releases. `Install-Drivers.ps1` downloads the pinned Kona BSP commit `22221a09e02cb7054792427af60299b1c34d3c3e` directly to your PC and patches `SOC\SMMU` locally.)*
 
@@ -24,7 +25,7 @@ This guide follows the same lockstep, versioned model as Xiaomi Pad 5 (`nabu`): 
 
 ## 2. Recommended: One-Click Windows GUI
 
-1. Extract `woa-pipa-release-v2026.12.29.zip` on a Windows 10/11 PC.
+1. Extract `woa-pipa-release-v2026.12.30.zip` on a Windows 10/11 PC.
 2. Right-click **`Launch-PipaInstaller.cmd`** → **Run as administrator**.
 3. Select your **Windows 11 22621 ARM64 ISO/WIM/ESD** and click **Start One-Click Install**.
    - The GUI handles backup, partitioning, firmware extraction, DISM image apply, pinned Kona BSP, signed `pipagpu.sys`, locally patched `qcsmmu8250`, driverpack, BCD, and safe `fastboot boot Mu-pipa.img`.
@@ -57,7 +58,7 @@ From an **Administrator** PowerShell inside the extracted release folder:
 ```powershell
 .\Install-Drivers.ps1 -Windows F: -Esp S: -Firmware C:\pipa-work\firmware
 ```
-- Add **`-CoreOnly`** to skip optional/experimental packages (`dby-sensors`, `pipachg`, `pipadvfs`, `pipacam`, `dbyvenus`, `pipavcam.dll`).
+- Add **`-CoreOnly`** to skip optional/experimental packages (`dby-sensors`, `pipachg`, `pipadvfs`, `pipacam`, `dbyvenus`, `pipausbc`, `btrail`, `wlpwr`, `sidfix`, `pipavcam.dll`).
 - Uses native Windows `DISM /Image:F:\ /Add-Driver ... /ForceUnsigned`, reads declarative lists from `definitions\Desktop\ARM64\`, verifies SHA-256 on downloads, and logs to `C:\pipa-work\logs\`.
 
 ### D. First boot

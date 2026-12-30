@@ -3,7 +3,11 @@
 - **Windows host:** double-click **[`Launch-PipaInstaller.cmd`](Launch-PipaInstaller.cmd)** (stock PowerShell 5.1 + WPF, auto-elevates via UAC).
 - **Linux host:** run **`./linux/launch-pipa-installer.sh`** (dark-themed Python 3 + `tkinter` GUI with auto dependency check & `sudo -E` elevation).
 
-> **Clean redistribution:** proprietary tablet firmware is never bundled and is extracted from your own device's partitions. Kona BSP downloads directly from [WOA-Project](https://github.com/WOA-Project/windows_silicon_qcom_kona). The verified **`pipa-driverpack-v1.0.0.zip`**, **`boot_partitions.img`** (TWRP), and **`Mu-pipa.img`** (latest UEFI) assets are automatically downloaded and SHA256-verified from this repo's [GitHub Releases](https://github.com/nishant713/woa-pipa-installer/releases/latest).
+> **Test release `v2026.12.30`.** Its drivers and settings are the ones on the developer's own tablet, but a complete clean install with this
+> installer has **not been confirmed yet**. Installing repartitions the tablet and erases data. Back up first. What works and what does not:
+> [`guide/RELEASE_NOTES.md`](guide/RELEASE_NOTES.md). Releases before this one are incomplete (no power driver, no touch firmware): do not use them.
+
+> **Clean redistribution:** proprietary tablet firmware is never bundled and is extracted from your own device's partitions. Kona BSP downloads directly from [WOA-Project](https://github.com/WOA-Project/windows_silicon_qcom_kona). The driver pack, **`boot_partitions.img`** (TWRP) and **`Mu-pipa.img`** (UEFI) are downloaded and SHA256-verified from the [release](https://github.com/nishant713/woa-pipa-installer/releases) your copy belongs to (`release-manifest.json`), never from a different one.
 
 ## Quick Start (Only Prerequisite: Unlocked Bootloader)
 
@@ -15,7 +19,7 @@
    - Select your **Windows 11 ARM64** `.iso` / `.wim` / `.esd` (build `22621` Pro recommended).
    - Enter your local Windows **username and password**.
    - Pick your **Storage Layout** (`Auto`, `Dual Boot`, `Windows Only`, or `Skip`).
-   - *(Everything else is automatic!)* If missing, the installer automatically downloads **`platform-tools`**, **`pipa-driverpack`** (`v1.0.0`), **`WOA-Project Kona BSP`**, **`boot_partitions.img`** (TWRP, temporary `fastboot boot` only), and **`Mu-pipa.img`** (latest UEFI). You can still override any of them with **Browse...** or build a custom UEFI in **Firmware & UEFI → Build Mu-pipa.img in WSL2**.
+   - *(Everything else is automatic!)* If missing, the installer automatically downloads **`platform-tools`**, **`pipa-driverpack`**, **`WOA-Project Kona BSP`**, **`boot_partitions.img`** (TWRP, temporary `fastboot boot` only), and **`Mu-pipa.img`** (UEFI). You can still override any of them with **Browse...** or build a custom UEFI in **Firmware & UEFI → Build Mu-pipa.img in WSL2**.
 4. Click **One-Click Install Windows 11**, type **`YES`** to confirm partitioning & formatting, and let the 11-step pipeline run.
 
 ### Linux
@@ -45,25 +49,26 @@
 10. Configure `unattend.xml`, offline registry, BCD, Kona BSP (`batch_full.txt`), `driverpack`, firmware & Wi-Fi BDF swap
 11. Auto-download & boot verified **`Mu-pipa.img`** (`fastboot boot`, or guarded `boot_a` flash if opted in with typed `FLASH`)
 
-> **Verified release assets (`v1.0.0`):** `pipa-driverpack-v1.0.0.zip`, `boot_partitions.img` (`76.9 MiB` TWRP), and `Mu-pipa.img` (`2.1 MiB` latest UEFI) are all SHA256-verified automatically on download.
+> Sizes and SHA-256 of every downloaded file are in [`release-manifest.json`](release-manifest.json) and checked automatically.
 
 ## Hardware Coverage (Target Full Stack)
 
 | Subsystem | Driver Source | Firmware Source |
 |---|---|---|
-| Adreno 650 GPU (D3D11/D3D12) | `driverpack/inf/adreno650` | `a650_gmu.bin`, `a650_sqe.fw` (`linux-firmware`) + `a650_zap.elf` (tablet `/vendor/firmware`) |
+| Adreno 650 GPU (D3D11, D3D12, Vulkan, OpenGL, HDMI over USB-C) | `driverpack/inf/adreno650` | `a650_gmu.bin`, `a650_sqe.fw` (`linux-firmware`) + `a650_zap.elf` (tablet or pipa-mainline) |
 | Wi-Fi (QCA6390, PCIe) | Kona BSP (`SOC\PCIe`, `WLAN`) + `driverpack/inf/pipapwr` | `bd_pipa255.elf` → `bdwlan.*` (tablet `/vendor/firmware`, backup in `C:\pipa\bdf_backup\`) |
 | Bluetooth (QCA6390, UART) | Kona BSP (`SOC\UART`, `Bluetooth\*`) + `driverpack/inf/pipapwr` | `htbtfw20.tlv`, `htnv20.bin` (tablet `bluetooth_a`) |
-| Touch (Novatek NT36532, SPI) | Kona BSP (`SOC\SPI`) + `driverpack/inf/nt36532spi` | — |
+| Touch (Novatek NT36532, SPI) | Kona BSP (`SOC\SPI`) + `driverpack/inf/nt36532spi` | `nt36532_csot.bin`, `nt36532_tianma.bin` (pipa-mainline) |
 | Backlight (KTZ8866) | Kona BSP (`SOC\I2C`) + `driverpack/inf/ktz8866` | — |
-| Speakers (4× AW88261, ADSP) | `driverpack/inf/pipa-audio` | `adsp.mdt`/`.b??` (`modem_a`) + `aw88230_2113_pipa.bin` (`/vendor/firmware`) |
+| Speakers, microphone (4× AW88261, ADSP) | `driverpack/inf/pipa-audio` | `adsp.mdt`/`.b??` (`modem_a`) + `aw88230_2113_pipa.bin` (tablet or pipa-mainline) |
 | Sensors (auto-rotate, ALS) | `driverpack/inf/dby-sensors` (`ROOT\PIPASNS`) | `slpi.mdt`/`.b??` (`modem_a`) + `persist/sensors/*` |
 | Front Camera (hi846 + vcam) | `driverpack/sys/pipacam.sys` + `app/pipavcam*` | — |
-| Video Decode (Venus H.264) | `driverpack/sys/dbyvenus.sys` | `venus.mdt`/`.b??` (`modem_a`) |
-| Battery / USB Charging (5 V) | `driverpack/inf/pipabatt` + `driverpack/sys/pipachg.sys` | — |
+| Video Decode (Venus H.264, HEVC, VP9) | `driverpack/sys/dbyvenus.sys` | `venus.mdt`/`.b??` (`modem_a`) |
+| Battery / USB Charging (10 W) | `driverpack/inf/pipabatt` + `driverpack/sys/pipachg.sys` | — |
 | CPU Frequency Governor | `driverpack/sys/pipadvfs.sys` | — |
-| USB Host | Kona BSP (`USBHost`) | — |
-| PEP (Power Engine) | User's `qcpep8250` build (via **Extra Drivers**) | — |
+| USB-C port: 5 V supply, HDMI, PC connection | Kona BSP (`USBHost`) + `driverpack/sys/pipausbc.sys` + `app/usb/*` | — |
+| Wi-Fi / Bluetooth power and range | `driverpack/sys/btrail.sys`, `wlpwr.sys`, `sidfix.sys` + `app/svc/*` | — |
+| PEP (power engine) | `driverpack/inf/qcpep8250` (own port of QualcommPEP, MIT) | — |
 
 ## Architecture
 
@@ -76,7 +81,7 @@
 | `core/PipaFirmware.ps1` | FAT12/16/32 extractor (`modem_a`/`bluetooth_a` images or disk), `/vendor/firmware` + `persist` adb pull, `linux-firmware` fetch, exact-path deploy, Wi-Fi BDF swap |
 | `core/PipaUefi.ps1` | Auto-download/SHA256-verify `Mu-pipa.img`, local WSL2 Mu-Silicium builder, image validator, `fastboot boot`, guarded `boot_a` flash/restore |
 | `core/PipaPartition.ps1` | Auto TWRP recovery download/temporary boot + safe 4096-byte aligned GPT partitioning (`Auto`, `WindowsOnly`, `DualBoot`, `Skip`) with GPT backup |
-| `release-manifest.json` | Lockstep release pins (`v2026.12.29`, tested Windows build `22621`, `Mu-pipa.img`, `boot_partitions.img`, signed `pipagpu.sys`, `pipa-driverpack`, pinned Kona BSP commit `22221a09`) |
+| `release-manifest.json` | Lockstep release pins (`v2026.12.30`, tested Windows build `22621`, `Mu-pipa.img`, `boot_partitions.img`, signed `pipagpu.sys`, `pipa-driverpack`, pinned Kona BSP commit `22221a09`) |
 | `Install-Drivers.cmd` / `.ps1` | Standalone offline Windows `DISM /ForceUnsigned` installer driven by `definitions/Desktop/ARM64/` (supports `-CoreOnly`) |
 | `definitions/Desktop/ARM64/` | Declarative driver lists (`kona_base.txt`, `kona_full.txt`, `pipa_core.txt`, `pipa_optional.txt`) separating core from optional/experimental drivers |
 | `guide/INSTALL.md` / `TROUBLESHOOTING.md` | Canonical versioned manual install guide and exact error-to-fix reference (modeled on `nabu`) |
@@ -108,35 +113,14 @@
 | Speakers (ADSP + Amp) | `adsp.mdt`, `adsp.b??`, `aw88230_2113_pipa.bin` | `C:\Windows\System32\drivers\pipa-audio\` |
 | Wi-Fi BDF | `bd_pipa255.elf` → `bdwlan.elf`, `bdwlan.e11`–`e18` | `C:\Windows\System32\drivers\` (originals backed up in `C:\pipa\bdf_backup\`) |
 
-## Publishing a `pipa-driverpack.zip` GitHub Release
+## Making a release (maintainer)
+1. In the private repo: `python3 -I release/build_pack.py OUT` assembles the pack; commit it as `release/pack/`.
+2. Run the workflow **Build Driver Pack (draft release)**: signs the power driver, makes and signs a catalog per INF, audits, and puts the
+   pack and `Mu-pipa.img` on a draft release. The GPU driver needs the exact public source commit (AGPL-3.0).
+3. Enter tag, sizes and SHA-256 in `release-manifest.json`, update `guide/RELEASE_NOTES.md`, commit.
+4. Run **Publish Lockstep Release Bundle**. Keep "pre-release" on until clean installs are confirmed.
 
-The installer's **Fetch Release** button automatically downloads the latest `*driverpack*.zip` asset attached to this repo's Releases. Before publishing prebuilt driver binaries publicly, use the included tools in `tools/`:
-
-```powershell
-# 1. Rebuild pipabatt.sys on Windows (WDK) without an embedded C:\Users\<name> PDB path
-.\tools\Rebuild-Pipabatt.ps1 `
-    -PipabattSrc C:\path\to\woa-pipa-v2\drivers\pipabatt `
-    -DriverPackDir C:\path\to\driverpack `
-    -PfxPath C:\keys\pipa-test.pfx -PfxPassword <password>
-
-# 2. (Optional, cross-platform) Audit driverpack for leaked paths, keys, firmware, and PE signatures
-python3 .\tools\audit_driverpack.py C:\path\to\driverpack
-
-# 3. Validate, generate SHA256SUMS + AGPL notice + manifest, zip, and publish
-.\tools\Package-DriverPackRelease.ps1 `
-    -DriverPackDir C:\path\to\driverpack `
-    -Version v1.0.0 `
-    -AgplSourceUrl https://github.com/nishant713/woa-pipa-v2/tree/<commit>/gpu/a650 `
-    -DbyVenusLicenseAck `
-    -Publish
-```
-
-Checks enforced automatically by `Package-DriverPackRelease.ps1`:
-- [ ] Zero personal `C:\Users\<name>` / `/home/<name>` paths in any binary (ASCII or UTF-16LE).
-- [ ] Zero private keys (`.pfx`/`.p12`/`.key`/`.pem` or `PRIVATE KEY` markers) and zero non-redistributable firmware/UEFI images.
-- [ ] `AGPL_SOURCE_NOTICE.txt` bundled when `inf\adreno650` is present (`-AgplSourceUrl` required).
-- [ ] Explicit `-DbyVenusLicenseAck` required when `sys\dbyvenus.sys` is present.
-- [ ] Test the packaged `driverpack` end-to-end on a clean Windows 11 22621 ARM64 install before tagging a public release.
+The audit blocks private keys, tablet firmware and personal folder names in any file.
 
 ## Clean-Install GPU Notes (`GPU0._DEP`, `pipagpu.sys` & `qcsmmu8250`)
 
@@ -147,7 +131,7 @@ Checks enforced automatically by `Package-DriverPackRelease.ps1`:
     1. Install the minimal open-source boot-start **`pipagpu.sys`** helper (`drivers/pipagpu/pipagpu.c`, built by GitHub Actions into release `pipagpu-v1.0.0`, `Group=Base`, `Start=0`) to power the Adreno CX domain and GPU SMMU clock vote before `qcsmmu8250` starts.
     2. Locally patch the user's downloaded Kona BSP `SOC\SMMU` (strictly byte-verified): sets `Parameters\1\OFFI` byte 5 `0x06 → 0xFF`, guards `SetPrrBase` (`0x12ec0`) and `WriteImplDef1` (`0x11ff8`) in `qcsmmu8250.sys` to skip `OFFI[5] == 0xFF` (avoiding the `0xBE` bugcheck on `0x3DFF008`), strips the stale Authenticode trailer, and recomputes PE `CheckSum`.
     3. On Windows, injects the patched copy offline via `DISM /ForceUnsigned`. On Linux, pre-seeds the `qcsmmu` service via `hivexregedit` and binds `ACPI\QCOM2509` (`MMU0`/`MMU1`) on first boot in `linux_postinstall.ps1`.
-- The published `v1.0.0` **`Mu-pipa.img`** (auto-downloaded by both Windows & Linux installers) has also been patched with **[`tools/patch_gpu_dep.py`](tools/patch_gpu_dep.py)** (`--strict-pep-scm --also-qwln-usba`):
+- The published **`Mu-pipa.img`** (auto-downloaded by both Windows & Linux installers) has also been patched with **[`tools/patch_gpu_dep.py`](tools/patch_gpu_dep.py)** (`--strict-pep-scm --also-qwln-usba`):
   - `GPU0._DEP` trimmed strictly to `{PEP0, SCM0}` (drops `MMU0`, `MMU1`, `IMM0`, `IMM1`, `PMIC`, `PILC`, `RPEN`, `TREE`) so `ACPI\VEN_QCOM&DEV_253A` enumerates cleanly.
   - `QWLN._DEP` (`MMU0` → `PEP0`) and `USBA._DEP` (`IMM0` → `PEP0`) trimmed as well.
 - Local WSL2 builds in **Firmware & UEFI** apply the same patch automatically. To patch a custom `DSDT.aml` or `Mu-pipa.img` manually:

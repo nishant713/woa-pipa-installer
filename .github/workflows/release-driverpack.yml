@@ -100,7 +100,7 @@ jobs:
           Write-Host '[OK] every kernel driver carries the test certificate'
 
       - name: Audit and zip
-        shell: powershell
+        shell: pwsh   # 5.1 writes backslashes into the zip, which Linux cannot unpack
         env:
           VER: ${{ inputs.version }}
           AGPL_URL: ${{ inputs.agpl_source_url }}

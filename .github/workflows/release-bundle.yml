@@ -1,16 +1,17 @@
 name: Publish Lockstep Release Bundle
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
         description: 'Release tag to publish (must match release-manifest.json release_tag)'
         required: true
-        default: 'v2026.12.29'
         type: string
+      prerelease:
+        description: 'Mark as pre-release (not yet proven on clean installs)'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -32,7 +33,7 @@ jobs:
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
-          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          TAG="${INPUT_TAG}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           python3 - "$TAG" <<'PY'
           import json, sys
@@ -86,7 +87,10 @@ jobs:
           (cd "$STAGE" && zip -r "../$BUNDLE_ZIP" . -q)
           cp release-manifest.json "$OUT/release-manifest.json"
 
-          # 2. Download verified lockstep binary assets from existing releases (fallback_url)
+          # 2. New files come from this release's own draft, unchanged ones from the release that already has them
+          for f in Mu-pipa.img "pipa-driverpack-${TAG}.zip"; do
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$f" --dir "$OUT"
+          done
           python3 - "$OUT" <<'PY'
           import hashlib, json, sys, urllib.request
           from pathlib import Path
@@ -95,11 +99,12 @@ jobs:
           for key in ("uefi", "recovery", "pipagpu", "driverpack"):
               entry = m[key]
               dest = out / entry["filename"]
-              url = entry["fallback_url"]
-              print(f"Downloading {entry['filename']} from {url} ...")
-              req = urllib.request.Request(url, headers={"User-Agent": "woa-pipa-installer-ci"})
-              with urllib.request.urlopen(req, timeout=180) as r:
-                  dest.write_bytes(r.read())
+              if not dest.is_file():
+                  url = entry["fallback_url"]
+                  print(f"Downloading {entry['filename']} from {url} ...")
+                  req = urllib.request.Request(url, headers={"User-Agent": "woa-pipa-installer-ci"})
+                  with urllib.request.urlopen(req, timeout=180) as r:
+                      dest.write_bytes(r.read())
               got = hashlib.sha256(dest.read_bytes()).hexdigest()
               exp = entry["sha256"].lower()
               assert got == exp, f"SHA256 mismatch for {entry['filename']}: got {got}, expected {exp}"
@@ -114,50 +119,18 @@ jobs:
             Mu-pipa.img \
             boot_partitions.img \
             pipagpu.sys \
-            pipa-driverpack-v1.0.0.zip \
+            "pipa-driverpack-${TAG}.zip" \
             > SHA256SUMS.txt)
           cat "$OUT/SHA256SUMS.txt"
 
       - name: Publish GitHub Release
         env:
           TAG: ${{ steps.meta.outputs.tag }}
+          PRE: ${{ inputs.prerelease }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          OUT="dist"
-          NOTES_FILE="release_notes.md"
-          cat > "$NOTES_FILE" <<EOF
-          # Xiaomi Pad 6 (\`pipa\`) Windows 11 ARM64 — Lockstep Release \`${TAG}\`
-
-          Modeled on the Xiaomi Pad 5 (\`nabu\`) distribution model: **one lockstep versioned set of UEFI, recovery, signed \`pipagpu.sys\`, driverpack, declarative \`definitions/\`, canonical manual guide, and pinned Kona BSP commit.**
-
-          > **Tested OS Baseline:** Windows 11 22H2 ARM64 (Build \`22621\`)
-          > **Do NOT mix releases:** Always use the matched assets listed in \`release-manifest.json\`.
-          > **Zero proprietary redistribution:** No Windows ISO, Qualcomm Kona BSP binaries, or extracted Xiaomi firmware are included in this release.
-
-          ## What's New
-          - **Pinned Kona BSP commit:** \`22221a09e02cb7054792427af60299b1c34d3c3e\` (no more moving \`main.zip\`).
-          - **Lockstep \`release-manifest.json\`** with SHA-256 verification for every asset.
-          - **Declarative definitions** (\`definitions/Desktop/ARM64/\`) separating core (\`adreno650\`, \`ktz8866\`, \`nt36532spi\`, \`pipa-audio\`, \`pipabatt\`, \`pipapwr\`) from optional/experimental extras (\`dby-sensors\`, \`pipachg\`, \`pipadvfs\`, \`pipacam\`, \`dbyvenus\`).
-          - **Standalone offline \`Install-Drivers.cmd\` / \`Install-Drivers.ps1\`** using native Windows \`DISM /ForceUnsigned\` (supports \`-CoreOnly\`).
-          - **Signed boot-start \`pipagpu.sys\`** (\`6,528\` B, \`pipa-test.pfx\`) + local \`qcsmmu8250\` \`OFFI[5]=0xFF\` patcher (\`core/PipaSmmu.ps1\` / \`tools/patch_qcsmmu.py\`).
-          - **Canonical guides & diagnostics:** \`guide/INSTALL.md\`, \`guide/TROUBLESHOOTING.md\`, \`tools/Export-GoldenSnapshot.ps1\`, and \`tools/Collect-PipaDiag.ps1\`.
-          - *Linux installer is marked experimental until Windows offline \`DISM\` clean-install verification is complete.*
-
-          ## Quick Start (Windows PC)
-          1. Download and extract \`woa-pipa-release-${TAG}.zip\`.
-          2. GUI: right-click \`Launch-PipaInstaller.cmd\` → **Run as administrator**.
-          3. Manual/offline: \`.\Install-Drivers.ps1 -Windows F: -Esp S: -Firmware C:\pipa-work\firmware\` (see \`guide/INSTALL.md\`).
-
-          ## SHA-256 Checksums
-          \`\`\`
-          $(cat "$OUT/SHA256SUMS.txt")
-          \`\`\`
-          EOF
-
-          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$OUT"/* --clobber --repo "${{ github.repository }}"
-            gh release edit "$TAG" --repo "${{ github.repository }}" --title "Xiaomi Pad 6 (pipa) Windows 11 Release ${TAG}" --notes-file "$NOTES_FILE" --latest
-          else
-            gh release create "$TAG" "$OUT"/* --repo "${{ github.repository }}" --title "Xiaomi Pad 6 (pipa) Windows 11 Release ${TAG}" --notes-file "$NOTES_FILE" --latest
-          fi
+          { sed "s/@TAG@/${TAG}/g" guide/RELEASE_NOTES.md; echo; echo "## SHA-256"; echo '```'; cat dist/SHA256SUMS.txt; echo '```'; } > notes.md
+          gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          if [ "$PRE" = true ]; then KIND=(--prerelease); else KIND=(--prerelease=false --latest); fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Xiaomi Pad 6 (pipa) Windows 11 ${TAG}" --notes-file notes.md --draft=false "${KIND[@]}"
