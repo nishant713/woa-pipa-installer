@@ -101,7 +101,8 @@ if ($issues.Count -gt 0) {
 }
 
 # 4. Stage clean package with manifest, checksums, and AGPL notice
-$stage = Join-Path $env:TEMP ("pipa_dp_stage_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$OutDir = (New-Item -ItemType Directory -Force $OutDir).FullName   # not TEMP: its short name (RUNNER~1) breaks the relative paths below
+$stage = Join-Path $OutDir ("pipa_dp_stage_" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $zipName = "pipa-driverpack-$Version.zip"
 New-Item -ItemType Directory -Force $stage, $OutDir | Out-Null
 $zipPath = Join-Path $OutDir $zipName
