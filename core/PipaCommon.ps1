@@ -26,6 +26,20 @@ $script:PIPA_CONST = @{
     LinuxFwBaseUrl   = 'https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/qcom'
 }
 
+# One release is one matched set: every download comes from the release this copy belongs to, not from "latest".
+$pipaManifestPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'release-manifest.json'
+if (Test-Path -LiteralPath $pipaManifestPath) {
+    $pm = Get-Content -LiteralPath $pipaManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $script:PIPA_CONST.InstallerReleaseApi    = "https://api.github.com/repos/nishant713/woa-pipa-installer/releases/tags/$($pm.release_tag)"
+    $script:PIPA_CONST.PipaTwrpFallbackUrl    = $pm.recovery.url
+    $script:PIPA_CONST.PipaTwrpFallbackSha256 = $pm.recovery.sha256
+    $script:PIPA_CONST.PipaUefiFallbackUrl    = $pm.uefi.url
+    $script:PIPA_CONST.PipaUefiFallbackSha256 = $pm.uefi.sha256
+    $script:PIPA_CONST.DriverPackUrl          = $pm.driverpack.url
+    $script:PIPA_CONST.DriverPackSha256       = $pm.driverpack.sha256
+    $script:PIPA_CONST.ReleaseTag             = $pm.release_tag
+}
+
 # Thread-safe callback hooks (set by GUI runspace or console runner)
 if (-not (Get-Variable -Name PipaLogCallback -Scope Script -ErrorAction SilentlyContinue)) {
     $script:PipaLogCallback = $null
@@ -154,27 +168,19 @@ function Install-KonaBspFromGitHub {
 
 function Install-PipaDriverPackFromRelease {
     param([Parameter(Mandatory)][string]$DestDir)
-    Write-PipaLog 'Checking GitHub Releases for latest pipa-driverpack asset...' 'STEP'
-    Set-PipaProgress 10 'Querying GitHub Releases...'
+    if (-not $script:PIPA_CONST.ContainsKey('DriverPackUrl')) { throw 'release-manifest.json is missing: extract the complete release zip again, or select a local driverpack folder with Browse...' }
+    $tag = $script:PIPA_CONST.ReleaseTag
+    Write-PipaLog "Downloading the pipa-driverpack of release $tag..." 'STEP'
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $headers = @{ 'User-Agent' = 'woa-pipa-installer' }
-    try {
-        $rel = Invoke-RestMethod -Uri $script:PIPA_CONST.InstallerReleaseApi -Headers $headers -TimeoutSec 30
-    } catch {
-        throw 'No published pipa-driverpack release found yet on GitHub (nishant713/woa-pipa-installer). Place your local driverpack\ folder next to PipaInstaller.ps1 or select it with Browse...'
-    }
-    $asset = @($rel.assets) | Where-Object { $_.name -match 'driverpack.*\.zip$' } | Select-Object -First 1
-    if (-not $asset) {
-        throw "Latest release ($($rel.tag_name)) does not include a *driverpack*.zip asset."
-    }
     $tmpZip = Join-Path $env:TEMP 'pipa_driverpack.zip'
     $tmpExt = Join-Path $env:TEMP 'pipa_driverpack_ext'
     try {
-        Write-PipaLog "Downloading $($asset.name) ($([math]::Round($asset.size / 1MB, 1)) MiB)..." 'INFO'
-        Set-PipaProgress 30 "Downloading $($asset.name)..."
-        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmpZip -Headers $headers -UseBasicParsing -TimeoutSec 300
+        Set-PipaProgress 30 'Downloading driverpack...'
+        Invoke-WebRequest -Uri $script:PIPA_CONST.DriverPackUrl -OutFile $tmpZip -Headers $headers -UseBasicParsing -TimeoutSec 300
         $sha = Get-FileSha256Lower -Path $tmpZip
-        Write-PipaLog "Downloaded SHA256: $sha" 'INFO'
+        if ($sha -ne $script:PIPA_CONST.DriverPackSha256) { throw "driverpack SHA256 mismatch! Expected $($script:PIPA_CONST.DriverPackSha256), got $sha." }
+        Write-PipaLog "driverpack SHA256 verified: $sha" 'INFO'
         Set-PipaProgress 70 'Extracting driverpack...'
         if (Test-Path $tmpExt) { Remove-Item $tmpExt -Recurse -Force }
         Expand-Archive -Path $tmpZip -DestinationPath $tmpExt -Force
@@ -183,9 +189,10 @@ function Install-PipaDriverPackFromRelease {
             if ($sub) { $sub.FullName } else { $null }
         }
         if (-not $dpRoot) { throw 'Downloaded driverpack archive did not contain an inf\ folder.' }
+        if (Test-Path -LiteralPath $DestDir) { Rename-Item -LiteralPath $DestDir -NewName ((Split-Path $DestDir -Leaf) + '_old_' + (Get-Date -Format 'yyyyMMdd_HHmmss')) }
         New-Item -ItemType Directory -Force $DestDir | Out-Null
         Copy-Item -Path "$dpRoot\*" -Destination $DestDir -Recurse -Force
-        Write-PipaLog "Installed driverpack ($($rel.tag_name)) -> $DestDir" 'OK'
+        Write-PipaLog "Installed driverpack ($tag) -> $DestDir" 'OK'
         Set-PipaProgress 100 'driverpack ready'
         return $DestDir
     } finally {

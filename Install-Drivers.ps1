@@ -220,11 +220,11 @@ try {
         }
     }
     Write-PipaLog 'Copied firstboot.ps1, pipa-test.cer, and pipavcam_setup.exe -> C:\pipa\.' 'OK'
-    foreach ($sub in @('gl', 'usb')) {
+    foreach ($sub in @('svc', 'usb')) {
         $subSrc = Join-Path $DriverPack "app\$sub"
         if (Test-Path -LiteralPath $subSrc) {
             Copy-Item -LiteralPath $subSrc -Destination (Join-Path "$w\pipa" $sub) -Recurse -Force
-            Write-PipaLog "Staged opt-in app\$sub -> C:\pipa\$sub\." 'OK'
+            Write-PipaLog "Staged app\$sub -> C:\pipa\$sub\ (set up by firstboot.ps1)." 'OK'
         }
     }
 

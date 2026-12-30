@@ -27,7 +27,7 @@ function Get-PipaRecoveryImage {
     $downloadUrl = $null
     $expectedSha = $null
 
-    # 1. Prefer a verified recovery/twrp image attached to the latest woa-pipa-installer GitHub Release
+    # 1. Prefer a verified recovery/twrp image attached to the release this installer belongs to
     try {
         $rel = Invoke-RestMethod -Uri $script:PIPA_CONST.InstallerReleaseApi -Headers $headers -TimeoutSec 20
         $asset = @($rel.assets) | Where-Object { $_.name -match '(twrp|recovery|boot_partitions).*\.img$' } | Select-Object -First 1
@@ -40,11 +40,11 @@ function Get-PipaRecoveryImage {
         }
     } catch {}
 
-    # 2. Fall back to the pinned known-working v1.0.0 boot_partitions.img release asset
+    # 2. The same file by its fixed address, if the GitHub API does not answer
     if (-not $downloadUrl) {
         $downloadUrl = $script:PIPA_CONST.PipaTwrpFallbackUrl
         $expectedSha = $script:PIPA_CONST.PipaTwrpFallbackSha256
-        Write-PipaLog 'Using pinned v1.0.0 boot_partitions.img recovery asset...' 'INFO'
+        Write-PipaLog 'Using the address in release-manifest.json...' 'INFO'
     }
     Write-PipaLog 'Downloading pipa recovery image (temporary fastboot boot only - nothing flashed)...' 'STEP'
 

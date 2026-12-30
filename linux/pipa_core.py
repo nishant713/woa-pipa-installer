@@ -62,6 +62,16 @@ CONST = {
     "linux_fw_base_url": "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/qcom",
 }
 
+# One release is one matched set: every download comes from the release this copy belongs to, not from "latest".
+_mf = REPO_ROOT / "release-manifest.json"
+if _mf.is_file():
+    _m = json.loads(_mf.read_text(encoding="utf-8"))
+    CONST["release_tag"] = _m["release_tag"]
+    CONST["installer_release_api"] = f"https://api.github.com/repos/nishant713/woa-pipa-installer/releases/tags/{_m['release_tag']}"
+    for _k, _c in (("recovery", "twrp"), ("uefi", "uefi"), ("driverpack", "driverpack")):
+        CONST[f"{_c}_fallback_url"] = _m[_k]["url"]
+        CONST[f"{_c}_fallback_sha256"] = _m[_k]["sha256"]
+
 FW_REGEX = re.compile(r"^(adsp|slpi|venus)\.(mdt|b\d\d)$|^ht(btfw20\.tlv|nv20\.bin)$|^(amss20|m3|regdb)\.bin$", re.I)
 
 LogFn = Callable[[str, str], None]
@@ -211,7 +221,7 @@ def _download_file(url: str, dest: Path, ctx: TaskContext, label: str, timeout: 
 
 
 def _query_latest_release_asset(pattern: str) -> tuple[Optional[str], Optional[str], Optional[str]]:
-    """Return (download_url, sha256_or_none, tag_name) from GitHub Releases latest."""
+    """Return (download_url, sha256_or_none, tag_name) from the release this installer belongs to."""
     req = urllib.request.Request(CONST["installer_release_api"], headers={"User-Agent": "woa-pipa-installer-linux"})
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
@@ -282,7 +292,7 @@ def fetch_release_image(
 
     if dest.is_file() and dest.stat().st_size > min_bytes:
         info = validate_android_img(dest)
-        if info["is_android_img"]:
+        if info["is_android_img"] and info["sha256"] == fb_sha:
             ctx.log(f"Using cached {label}: {dest} ({info['size_mib']} MiB, SHA256 {info['sha256']})", "OK")
             return dest
 
@@ -291,7 +301,7 @@ def fetch_release_image(
         ctx.log(f"Found verified {kind} asset in GitHub Releases ({tag}): {url.rsplit('/', 1)[-1]}", "INFO")
     else:
         url, expected_sha = fb_url, fb_sha
-        ctx.log(f"Using pinned v1.0.0 {label} release asset...", "INFO")
+        ctx.log(f"Using the {label} address in release-manifest.json...", "INFO")
 
     ctx.log(f"Downloading {label}...", "STEP")
     ctx.progress(5, f"Downloading {label}...")
@@ -312,12 +322,10 @@ def fetch_release_image(
 
 
 def fetch_driverpack_release(dest_dir: Path, ctx: TaskContext) -> Path:
-    ctx.log("Checking GitHub Releases for latest pipa-driverpack asset...", "STEP")
-    url, expected_sha, tag = _query_latest_release_asset(r"driverpack.*\.zip$")
-    if not url:
-        url = CONST["driverpack_fallback_url"]
-        expected_sha = CONST["driverpack_fallback_sha256"]
-        tag = "v1.0.0"
+    url = CONST["driverpack_fallback_url"]
+    expected_sha = CONST["driverpack_fallback_sha256"]
+    tag = CONST.get("release_tag", "v1.0.0")
+    ctx.log(f"Downloading the pipa-driverpack of release {tag}...", "STEP")
 
     with tempfile.TemporaryDirectory(prefix="pipa_dp_") as td:
         zpath = Path(td) / "pipa-driverpack.zip"
@@ -332,8 +340,9 @@ def fetch_driverpack_release(dest_dir: Path, ctx: TaskContext) -> Path:
         dp_root = ext if (ext / "inf").is_dir() else next((d for d in ext.iterdir() if d.is_dir() and (d / "inf").is_dir()), None)
         if not dp_root:
             raise RuntimeError("Downloaded driverpack zip did not contain an inf/ folder.")
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(dp_root, dest_dir, dirs_exist_ok=True)
+        if dest_dir.is_dir():
+            dest_dir.rename(dest_dir.with_name(dest_dir.name + time.strftime("_old_%Y%m%d_%H%M%S")))
+        shutil.copytree(dp_root, dest_dir)
     ctx.log(f"Installed driverpack ({tag}) -> {dest_dir}", "OK")
     ctx.progress(100, "driverpack ready")
     return dest_dir
@@ -1722,11 +1731,11 @@ def stage_driverpack_and_kona(
             if f.is_file():
                 shutil.copy2(f, pipa_dir / f.name)
         ctx.log("Copied firstboot.ps1, pipa-test.cer, pipavcam_setup.exe -> C:\\pipa\\", "OK")
-        for sub in ("gl", "usb"):
+        for sub in ("svc", "usb"):
             sub_src = driverpack_dir / "app" / sub
             if sub_src.is_dir():
                 shutil.copytree(sub_src, pipa_dir / sub, dirs_exist_ok=True)
-                ctx.log(f"Staged opt-in app/{sub} -> C:\\pipa\\{sub}\\", "OK")
+                ctx.log(f"Staged app/{sub} -> C:\\pipa\\{sub}\\ (set up by firstboot.ps1)", "OK")
 
     return has_kona, has_extra, has_dp
 

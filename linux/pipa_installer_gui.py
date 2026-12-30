@@ -379,7 +379,7 @@ def launch_gui() -> int:
             c2 = self._card(f, "2. Drivers, Firmware, UEFI & TWRP Recovery")
             self._path_row(c2, "woa-pipa DriverPack:", self.v_dp, lambda: self._pick_dir(self.v_dp), ("Fetch Release", self._fetch_dp))
             self._path_row(c2, "Kona BSP Drivers:", self.v_kona, lambda: self._pick_dir(self.v_kona), ("Download", self._fetch_kona))
-            self._path_row(c2, "Extra / qcpep8250:", self.v_extra, lambda: self._pick_dir(self.v_extra))
+            self._path_row(c2, "Extra Drivers:", self.v_extra, lambda: self._pick_dir(self.v_extra))
             self._path_row(c2, "Firmware Folder:", self.v_fw, lambda: self._pick_dir(self.v_fw))
             self._path_row(c2, "UEFI Image (.img):", self.v_uefi, lambda: self._pick_img(self.v_uefi), ("Download", self._fetch_uefi))
             self._path_row(c2, "TWRP Recovery (opt):", self.v_rec, lambda: self._pick_img(self.v_rec), ("Download", self._fetch_rec))
@@ -489,7 +489,7 @@ def launch_gui() -> int:
                 self.fw_tree.column(col, width=width, anchor="w")
             self.fw_tree.pack(fill="x")
 
-            c2 = self._card(f, "Prebuilt Verified Release Assets (v1.0.0+)")
+            c2 = self._card(f, "Prebuilt Verified Release Assets (this release)")
             b2 = tk.Frame(c2, bg=BG_CARD)
             b2.pack(fill="x")
             self._btn(b2, "Download Mu-pipa.img", self._fetch_uefi, track_busy=True).pack(side="left", padx=(0, 8))

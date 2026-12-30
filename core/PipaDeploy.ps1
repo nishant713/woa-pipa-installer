@@ -239,11 +239,11 @@ function Install-PipaDriverPackOffline {
         }
     }
     Write-PipaLog 'Copied firstboot.ps1, pipa-test.cer, and pipavcam_setup.exe -> C:\pipa\.' 'OK'
-    foreach ($sub in @('gl', 'usb')) {
+    foreach ($sub in @('svc', 'usb')) {
         $subSrc = Join-Path $appDir $sub
         if (Test-Path -LiteralPath $subSrc) {
             Copy-Item -LiteralPath $subSrc -Destination (Join-Path "$w\pipa" $sub) -Recurse -Force
-            Write-PipaLog "Staged opt-in app\$sub -> C:\pipa\$sub\." 'OK'
+            Write-PipaLog "Staged app\$sub -> C:\pipa\$sub\ (set up by firstboot.ps1)." 'OK'
         }
     }
 
@@ -426,7 +426,7 @@ function Invoke-PipaFullInstall {
     }
     if (-not $Config.DriverPackDir -or -not (Test-Path (Join-Path $Config.DriverPackDir 'inf'))) {
         $autoDp = Join-Path (Split-Path $PSScriptRoot -Parent) 'driverpack'
-        Write-PipaLog 'driverpack not selected - fetching latest release from GitHub automatically...' 'STEP'
+        Write-PipaLog 'driverpack not selected - downloading the one of this release automatically...' 'STEP'
         $Config.DriverPackDir = Install-PipaDriverPackFromRelease -DestDir $autoDp
     }
     if (-not $Config.KonaBspDir -or -not (Test-Path $Config.KonaBspDir)) {

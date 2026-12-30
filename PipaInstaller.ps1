@@ -348,8 +348,8 @@ $script:WimEditions = @()
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
-                  <TextBlock Text="Extra / qcpep8250:" Foreground="#9AA7BA" VerticalAlignment="Center"/>
-                  <TextBox x:Name="TxtExtraDrv" Grid.Column="1" Margin="0,0,8,0" ToolTip="Optional: qcpep8250 or local patched Qualcomm drivers folder"/>
+                  <TextBlock Text="Extra Drivers:" Foreground="#9AA7BA" VerticalAlignment="Center"/>
+                  <TextBox x:Name="TxtExtraDrv" Grid.Column="1" Margin="0,0,8,0" ToolTip="Optional: folder with your own additional drivers"/>
                   <Button x:Name="BtnBrowseExtra" Grid.Column="2" Content="Browse..." Style="{StaticResource SecBtn}"/>
                 </Grid>
                 <Grid Margin="0,0,0,7">
@@ -386,7 +386,7 @@ $script:WimEditions = @()
                   <Button x:Name="BtnFetchRec" Grid.Column="2" Content="Download" Style="{StaticResource SecBtn}" Margin="0,0,6,0" ToolTip="Download TWRP recovery image for pipa"/>
                   <Button x:Name="BtnBrowseRec" Grid.Column="3" Content="Browse..." Style="{StaticResource SecBtn}"/>
                 </Grid>
-                <TextBlock Text="Note: GPU SMMU (qcsmmu8250) is patched locally from Kona BSP (OFFI[5]=0xFF + skip-0xFF guard) and paired with boot-start pipagpu.sys. qcpep8250 is not in driverpack; add it in Extra Drivers if needed."
+                <TextBlock Text="Note: GPU SMMU (qcsmmu8250) is patched locally from Kona BSP (OFFI[5]=0xFF + skip-0xFF guard) and paired with boot-start pipagpu.sys. The power driver (qcpep8250) is in the driverpack; Extra Drivers is only for your own additions."
                            FontSize="11" Foreground="#7C8BA1" Margin="150,2,0,0" TextWrapping="Wrap"/>
               </StackPanel>
             </Border>
@@ -940,7 +940,7 @@ $C.BtnBrowseWin.Add_Click({
 $C.BtnScanWim.Add_Click({ Scan-WimEditions })
 $C.BtnBrowseDp.Add_Click({ $p = Browse-Folder 'Select woa-pipa-pvt driverpack folder'; if ($p) { $C.TxtDriverPack.Text = $p } })
 $C.BtnBrowseKona.Add_Click({ $p = Browse-Folder 'Select WOA-Project Kona BSP Drivers folder'; if ($p) { $C.TxtKonaBsp.Text = $p } })
-$C.BtnBrowseExtra.Add_Click({ $p = Browse-Folder 'Select optional extra drivers folder (e.g. qcpep8250)'; if ($p) { $C.TxtExtraDrv.Text = $p } })
+$C.BtnBrowseExtra.Add_Click({ $p = Browse-Folder 'Select optional extra drivers folder'; if ($p) { $C.TxtExtraDrv.Text = $p } })
 $C.BtnBrowseFw.Add_Click({ $p = Browse-Folder 'Select pipa firmware folder'; if ($p) { $C.TxtFwDir.Text = $p; Update-FirmwareChecklist } })
 $C.BtnBrowseUefi.Add_Click({ $p = Browse-File 'UEFI Boot Image (*.img)|*.img|All files (*.*)|*.*' 'Select Mu-pipa.img'; if ($p) { $C.TxtUefiImg.Text = $p } })
 $C.BtnFetchUefi.Add_Click({

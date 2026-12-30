@@ -176,7 +176,7 @@ function Get-PipaUefiImage {
     $cached = Join-Path $OutDir 'Mu-pipa.img'
     if ((Test-Path -LiteralPath $cached) -and ((Get-Item -LiteralPath $cached).Length -gt 524288)) {
         $info = Test-PipaUefiImage -ImagePath $cached
-        if ($info.IsAndroidImg) {
+        if ($info.IsAndroidImg -and $info.Sha256 -eq $script:PIPA_CONST.PipaUefiFallbackSha256) {
             Write-PipaLog "Using cached UEFI image: $cached ($($info.SizeMiB) MiB, SHA256 $($info.Sha256))" 'OK'
             return $cached
         }
@@ -187,7 +187,7 @@ function Get-PipaUefiImage {
     $downloadUrl = $null
     $expectedSha = $null
 
-    # 1. Prefer the latest Mu-pipa.img / *uefi*.img asset attached to woa-pipa-installer GitHub Releases
+    # 1. The Mu-pipa.img of the release this installer belongs to
     try {
         $rel = Invoke-RestMethod -Uri $script:PIPA_CONST.InstallerReleaseApi -Headers $headers -TimeoutSec 20
         $asset = @($rel.assets) | Where-Object { $_.name -match '(Mu-pipa|uefi).*\.img$' } | Select-Object -First 1
@@ -200,14 +200,14 @@ function Get-PipaUefiImage {
         }
     } catch {}
 
-    # 2. Fall back to the pinned known-working v1.0.0 Mu-pipa.img release asset
+    # 2. The same file by its fixed address, if the GitHub API does not answer
     if (-not $downloadUrl) {
         $downloadUrl = $script:PIPA_CONST.PipaUefiFallbackUrl
         $expectedSha = $script:PIPA_CONST.PipaUefiFallbackSha256
-        Write-PipaLog 'Using pinned v1.0.0 Mu-pipa.img release asset...' 'INFO'
+        Write-PipaLog 'Using the address in release-manifest.json...' 'INFO'
     }
 
-    Write-PipaLog 'Downloading latest Mu-pipa.img from GitHub Releases...' 'STEP'
+    Write-PipaLog 'Downloading Mu-pipa.img...' 'STEP'
     Set-PipaProgress 15 'Downloading Mu-pipa.img...'
     $tmpPath = "$cached.part"
     try {

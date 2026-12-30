@@ -8,4 +8,7 @@ sys:sys\pipadvfs
 sys:sys\pipacam
 sys:sys\dbyvenus
 sys:sys\pipausbc
+sys:sys\btrail
+sys:sys\wlpwr
+sys:sys\sidfix
 app:app\pipavcam.dll
