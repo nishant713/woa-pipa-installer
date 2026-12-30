@@ -7,6 +7,11 @@ on:
         description: 'Release tag to publish (must match release-manifest.json release_tag)'
         required: true
         type: string
+      publish:
+        description: 'Make it public now (off: only fill the draft)'
+        required: false
+        default: false
+        type: boolean
       prerelease:
         description: 'Mark as pre-release (not yet proven on clean installs)'
         required: false
@@ -123,14 +128,16 @@ jobs:
             > SHA256SUMS.txt)
           cat "$OUT/SHA256SUMS.txt"
 
-      - name: Publish GitHub Release
+      - name: Fill the draft release, publish if asked
         env:
           TAG: ${{ steps.meta.outputs.tag }}
           PRE: ${{ inputs.prerelease }}
+          PUBLISH: ${{ inputs.publish }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           { sed "s/@TAG@/${TAG}/g" guide/RELEASE_NOTES.md; echo; echo "## SHA-256"; echo '```'; cat dist/SHA256SUMS.txt; echo '```'; } > notes.md
           gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
           if [ "$PRE" = true ]; then KIND=(--prerelease); else KIND=(--prerelease=false --latest); fi
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Xiaomi Pad 6 (pipa) Windows 11 ${TAG}" --notes-file notes.md --draft=false "${KIND[@]}"
+          if [ "$PUBLISH" = true ]; then DRAFT=false; else DRAFT=true; fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Xiaomi Pad 6 (pipa) Windows 11 ${TAG}" --notes-file notes.md --draft="$DRAFT" "${KIND[@]}"
