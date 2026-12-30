@@ -6,7 +6,7 @@ ALLOWED_USERS = {"public", "runner"}
 FORBIDDEN_EXTS = {".pfx", ".p12", ".key", ".pem"}
 FORBIDDEN_FW_RX = re.compile(
     r"^(adsp|slpi|venus)\.(mdt|b\d\d)$|^ht(btfw20\.tlv|nv20\.bin)$|"
-    r"^aw88230|^a650_(gmu|sqe|zap)|^bd_pipa|^mu-.*\.img$",
+    r"^aw88230|^nt36532_(csot|tianma)|^a650_(gmu|sqe|zap)|^bd_pipa|^mu-.*\.img$",
     re.I,
 )
 PATH_PATTERNS = [

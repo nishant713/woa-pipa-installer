@@ -379,7 +379,33 @@ def fetch_redistributable_gpu_fw(out_dir: Path, ctx: TaskContext) -> bool:
             ok += 1
         except Exception as e:
             ctx.log(f"  failed to download {name}: {e}", "WARN")
-    return ok == 2
+    # Touch, amplifier and GPU zap files: from the pipa-mainline project at a pinned commit, never re-hosted.
+    # Files taken from the tablet itself are kept.
+    base = "https://raw.githubusercontent.com/pipa-mainline/xiaomi-pipa-firmware/842d35beffeda8c6d1b0e611b335543bf0e6b41e/lib/firmware"
+    files = (
+        ("novatek/nt36532_csot.bin", "nt36532_csot.bin", "7a3f069a9a83b6b5b557a9f70e06037d9fb4c170070681016afed6c7f6df1a5b"),
+        ("novatek/nt36532_tianma.bin", "nt36532_tianma.bin", "c3387b6a4698cefc8bf2266e50426b3d4a1a9e8aa67a599624c18a81de33e7c8"),
+        ("awinic/aw88230_2113_pipa.bin", "aw88230_2113_pipa.bin", "febde0109888bd6fc66823e731001761956f03832162dc0c407ba28131e7fac3"),
+        ("sm8250/xiaomi/pipa/a650_zap.mbn", "a650_zap.elf", "5747e9d63a06703b9875347ffd1d01eff97d8353715ecdd613d6be8c76111813"),
+    )
+    pm_ok = 0
+    for rel, name, want in files:
+        dest = out_dir / name
+        if dest.is_file() and dest.stat().st_size > 0:
+            pm_ok += 1
+            continue
+        part = out_dir / (name + ".part")
+        try:
+            _download_file(f"{base}/{rel}", part, ctx, name, timeout=60)
+            got = sha256_file(part)
+            if got.lower() != want:
+                raise ValueError(f"checksum mismatch ({got})")
+            os.replace(part, dest)
+            ctx.log(f"  downloaded {name} (checksum OK)", "OK")
+            pm_ok += 1
+        except Exception as e:
+            ctx.log(f"  failed to download {name}: {e}", "WARN")
+    return ok == 2 and pm_ok == len(files)
 
 
 # ---------------------------------------------------------------------------
@@ -751,6 +777,8 @@ def firmware_checklist(fw_dir: Path) -> list[dict]:
         ("GPU GMU (a650_gmu.bin)", "a650_gmu.bin", "Adreno 650 GPU"),
         ("GPU SQE (a650_sqe.fw)", "a650_sqe.fw", "Adreno 650 GPU"),
         ("GPU Zap (a650_zap.elf)", "a650_zap.elf", "Adreno 650 GPU"),
+        ("Touch panel (nt36532_csot.bin)", "nt36532_csot.bin", "Touch (CSOT panel)"),
+        ("Touch panel (nt36532_tianma.bin)", "nt36532_tianma.bin", "Touch (Tianma panel)"),
         ("Bluetooth FW (htbtfw20.tlv)", "htbtfw20.tlv", "Bluetooth"),
         ("Bluetooth NV (htnv20.bin)", "htnv20.bin", "Bluetooth"),
         ("Venus Video (venus.mdt)", "venus.mdt", "HW Video Decode"),
@@ -1726,6 +1754,9 @@ def deploy_firmware_offline(win_root: Path, fw_dir: Path, ctx: TaskContext) -> N
 
     n = _copy_matching(fw_dir, r"^(a650_gmu\.bin|a650_sqe\.fw|a650_zap\.(elf|mdt|b\d\d))$", win / "pipagpu")
     ctx.log(f"  GPU firmware -> C:\\Windows\\pipagpu\\ ({n} files)", "OK" if n >= 3 else "WARN")
+
+    n = _copy_matching(fw_dir, r"^nt36532_(csot|tianma)\.bin$", drv)
+    ctx.log(f"  Touch firmware -> C:\\Windows\\System32\\drivers\\ ({n} files)", "OK" if n >= 2 else "WARN")
 
     n = _copy_matching(fw_dir, r"^ht(btfw20\.tlv|nv20\.bin)$", drv)
     ctx.log(f"  Bluetooth firmware -> C:\\Windows\\System32\\drivers\\ ({n} files)", "OK" if n >= 2 else "WARN")

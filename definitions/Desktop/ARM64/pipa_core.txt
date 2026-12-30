@@ -1,5 +1,7 @@
 # Core Xiaomi Pad 6 (pipa) driverpack components (installed in order via offline DISM).
 # Format: <type>:<relative path under driverpack>
+# Power driver first: GPU, touch, Wi-Fi, USB and the other bus drivers depend on it (ACPI PEP0).
+inf:inf\qcpep8250
 inf:inf\adreno650
 inf:inf\ktz8866
 inf:inf\nt36532spi

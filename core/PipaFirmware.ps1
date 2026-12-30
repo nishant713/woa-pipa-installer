@@ -274,7 +274,32 @@ function Get-RedistributableGpuFirmware {
             Write-PipaLog "  failed to download $name : $_" 'WARN'
         }
     }
-    return ($ok -eq 2)
+    # Touch, amplifier and GPU zap files: downloaded from the pipa-mainline project at a pinned commit, never re-hosted.
+    # Files taken from the tablet itself are kept.
+    $pmBase = 'https://raw.githubusercontent.com/pipa-mainline/xiaomi-pipa-firmware/842d35beffeda8c6d1b0e611b335543bf0e6b41e/lib/firmware'
+    $pmOk = 0
+    $pmFiles = @(
+        @{ Path = 'novatek/nt36532_csot.bin'; Name = 'nt36532_csot.bin'; Sha256 = '7a3f069a9a83b6b5b557a9f70e06037d9fb4c170070681016afed6c7f6df1a5b' },
+        @{ Path = 'novatek/nt36532_tianma.bin'; Name = 'nt36532_tianma.bin'; Sha256 = 'c3387b6a4698cefc8bf2266e50426b3d4a1a9e8aa67a599624c18a81de33e7c8' },
+        @{ Path = 'awinic/aw88230_2113_pipa.bin'; Name = 'aw88230_2113_pipa.bin'; Sha256 = 'febde0109888bd6fc66823e731001761956f03832162dc0c407ba28131e7fac3' },
+        @{ Path = 'sm8250/xiaomi/pipa/a650_zap.mbn'; Name = 'a650_zap.elf'; Sha256 = '5747e9d63a06703b9875347ffd1d01eff97d8353715ecdd613d6be8c76111813' }
+    )
+    foreach ($f in $pmFiles) {
+        $dest = Join-Path $OutDir $f.Name
+        if ((Test-Path -LiteralPath $dest) -and ((Get-Item -LiteralPath $dest).Length -gt 0)) { $pmOk++; continue }
+        $part = "$dest.part"
+        try {
+            Invoke-WebRequest -Uri "$pmBase/$($f.Path)" -OutFile $part -UseBasicParsing -TimeoutSec 60
+            $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $part).Hash
+            if ($got -ne $f.Sha256) { throw "checksum mismatch ($got)" }
+            Move-Item -LiteralPath $part -Destination $dest -Force
+            Write-PipaLog "  downloaded $($f.Name) (checksum OK)" 'OK'
+            $pmOk++
+        } catch {
+            Write-PipaLog "  failed to download $($f.Name): $_" 'WARN'
+        }
+    }
+    return (($ok -eq 2) -and ($pmOk -eq $pmFiles.Count))
 }
 
 function Test-PipaFirmwareSet {
@@ -283,6 +308,8 @@ function Test-PipaFirmwareSet {
         @{ Name = 'GPU GMU (a650_gmu.bin)';       File = 'a650_gmu.bin';       RequiredFor = 'Adreno 650 GPU' },
         @{ Name = 'GPU SQE (a650_sqe.fw)';        File = 'a650_sqe.fw';        RequiredFor = 'Adreno 650 GPU' },
         @{ Name = 'GPU Zap (a650_zap.elf)';       File = 'a650_zap.elf';       RequiredFor = 'Adreno 650 GPU' },
+        @{ Name = 'Touch panel (nt36532_csot.bin)';   File = 'nt36532_csot.bin';   RequiredFor = 'Touch (CSOT panel)' },
+        @{ Name = 'Touch panel (nt36532_tianma.bin)'; File = 'nt36532_tianma.bin'; RequiredFor = 'Touch (Tianma panel)' },
         @{ Name = 'Bluetooth FW (htbtfw20.tlv)';  File = 'htbtfw20.tlv';       RequiredFor = 'Bluetooth' },
         @{ Name = 'Bluetooth NV (htnv20.bin)';    File = 'htnv20.bin';         RequiredFor = 'Bluetooth' },
         @{ Name = 'Venus Video (venus.mdt)';      File = 'venus.mdt';          RequiredFor = 'HW Video Decode' },
@@ -374,6 +401,10 @@ function Deploy-PipaFirmwareOffline {
     # 1. GPU -> C:\Windows\pipagpu\
     $n = Copy-MatchingFiles -SourceDir $FirmwareDir -Pattern '^(a650_gmu\.bin|a650_sqe\.fw|a650_zap\.(elf|mdt|b\d\d))$' -DestDir "$w\Windows\pipagpu"
     Write-PipaLog "  GPU firmware -> C:\Windows\pipagpu\ ($n files)" $(if ($n -ge 3) { 'OK' } else { 'WARN' })
+
+    # 1b. Touch (loaded by nt36532spi.sys at every start; without it there is no touch)
+    $n = Copy-MatchingFiles -SourceDir $FirmwareDir -Pattern '^nt36532_(csot|tianma)\.bin$' -DestDir "$w\Windows\System32\drivers"
+    Write-PipaLog "  Touch firmware -> C:\Windows\System32\drivers\ ($n files)" $(if ($n -ge 2) { 'OK' } else { 'WARN' })
 
     # 2. Bluetooth -> C:\Windows\System32\drivers\
     $n = Copy-MatchingFiles -SourceDir $FirmwareDir -Pattern '^ht(btfw20\.tlv|nv20\.bin)$' -DestDir "$w\Windows\System32\drivers"
