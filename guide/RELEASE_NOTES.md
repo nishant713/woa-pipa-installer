@@ -12,7 +12,7 @@ USB devices, and the tablet as a USB device on a PC (file access) · battery and
 ## New compared with v2026.12.29
 - **Power driver included.** Graphics, touch and Wi-Fi need it. It was missing before, so v2026.12.29 could not give a complete system.
 - **Touch, speaker and graphics firmware is fetched automatically** from the pipa-mainline project, with a checksum.
-- **New UEFI image** with the fix for the Wi-Fi card that stopped with code 10.
+- **New UEFI image** with the fix for the Wi-Fi card that stopped with code 10; started once on the developer's tablet with touch, Wi-Fi and Bluetooth working.
 - **HDMI / DisplayPort over USB-C**: tested up to 4K 30 Hz and 1080p 60 Hz with one hub and one TV.
 - OpenGL and 32-bit graphics, microphone, better Bluetooth range, screen, graphics, Wi-Fi and Bluetooth off in standby.
 - The installer now only uses files that belong to its own release.
@@ -23,6 +23,7 @@ USB devices, and the tablet as a USB device on a PC (file access) · battery and
 - Charging is limited to 10 W. (`MaxMa` = 3000 under `Services\pipachg\Parameters` gives 15 W; a long 15 W charge has not been tested.)
 - Standby uses more power than Android.
 - On a PC the tablet shows your own user folder, and only while it is unlocked.
+- If the PC does not show the tablet, unlock it, unplug the cable for 10 seconds and connect it again. It tries only once per connection.
 - Tested with Windows 11 22H2, build **22621**. Please use that build.
 - Windows runs in test-signing mode; some games with anti-cheat will refuse to start.
 
