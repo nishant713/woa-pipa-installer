@@ -1,4 +1,4 @@
-# Xiaomi Pad 6 (`pipa`) — Canonical Windows 11 ARM64 Install Guide (`v2026.12.30`)
+# Xiaomi Pad 6 (`pipa`) — Canonical Windows 11 ARM64 Install Guide (`v2026.12.31`)
 
 This guide follows the same lockstep, versioned model as Xiaomi Pad 5 (`nabu`): **matched UEFI + recovery + signed `pipagpu.sys` + driver pack + pinned Kona BSP commit + one offline Windows DISM path**.
 
@@ -13,11 +13,11 @@ This guide follows the same lockstep, versioned model as Xiaomi Pad 5 (`nabu`): 
 
 | Asset | Purpose |
 |---|---|
-| `woa-pipa-release-v2026.12.30.zip` | Installer, `Install-Drivers.cmd/.ps1`, declarative `definitions/`, guides & diagnostic tools |
+| `woa-pipa-release-v2026.12.31.zip` | Installer, `Install-Drivers.cmd/.ps1`, declarative `definitions/`, guides & diagnostic tools |
 | `Mu-pipa.img` | Project Mu UEFI (`GPU0._DEP` trimmed to `{PEP0, SCM0}`) |
 | `boot_partitions.img` | TWRP recovery image for temporary `fastboot boot` + backup/partitioning |
 | `pipagpu.sys` | Open-source boot-start CX/SMMU helper (**test-signed** with `pipa-test.pfx` for `winload.efi` `Start=0`) |
-| `pipa-driverpack-v2026.12.30.zip` | Pinned `pipa` driverpack (`core` + `optional` drivers) |
+| `pipa-driverpack-v2026.12.31.zip` | Pinned `pipa` driverpack (`core` + `optional` drivers) |
 
 *(No Windows ISO, proprietary Qualcomm Kona BSP binaries, or extracted Xiaomi firmware are redistributed in GitHub releases. `Install-Drivers.ps1` downloads the pinned Kona BSP commit `22221a09e02cb7054792427af60299b1c34d3c3e` directly to your PC and patches `SOC\SMMU` locally.)*
 
@@ -25,7 +25,7 @@ This guide follows the same lockstep, versioned model as Xiaomi Pad 5 (`nabu`): 
 
 ## 2. Recommended: One-Click Windows GUI
 
-1. Extract `woa-pipa-release-v2026.12.30.zip` on a Windows 10/11 PC.
+1. Extract `woa-pipa-release-v2026.12.31.zip` on a Windows 10/11 PC.
 2. Right-click **`Launch-PipaInstaller.cmd`** → **Run as administrator**.
 3. Select your **Windows 11 22621 ARM64 ISO/WIM/ESD** and click **Start One-Click Install**.
    - The GUI handles backup, partitioning, firmware extraction, DISM image apply, pinned Kona BSP, signed `pipagpu.sys`, locally patched `qcsmmu8250`, driverpack, BCD, and safe `fastboot boot Mu-pipa.img`.

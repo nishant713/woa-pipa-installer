@@ -3,7 +3,7 @@
 - **Windows host:** double-click **[`Launch-PipaInstaller.cmd`](Launch-PipaInstaller.cmd)** (stock PowerShell 5.1 + WPF, auto-elevates via UAC).
 - **Linux host:** run **`./linux/launch-pipa-installer.sh`** (dark-themed Python 3 + `tkinter` GUI with auto dependency check & `sudo -E` elevation).
 
-> **Test release `v2026.12.30`.** Its drivers and settings are the ones on the developer's own tablet, but a complete clean install with this
+> **Test release `v2026.12.31`.** Its drivers and settings are the ones on the developer's own tablet, but a complete clean install with this
 > installer has **not been confirmed yet**. Installing repartitions the tablet and erases data. Back up first. What works and what does not:
 > [`guide/RELEASE_NOTES.md`](guide/RELEASE_NOTES.md). Releases before this one are incomplete (no power driver, no touch firmware): do not use them.
 
@@ -81,7 +81,7 @@
 | `core/PipaFirmware.ps1` | FAT12/16/32 extractor (`modem_a`/`bluetooth_a` images or disk), `/vendor/firmware` + `persist` adb pull, `linux-firmware` fetch, exact-path deploy, Wi-Fi BDF swap |
 | `core/PipaUefi.ps1` | Auto-download/SHA256-verify `Mu-pipa.img`, local WSL2 Mu-Silicium builder, image validator, `fastboot boot`, guarded `boot_a` flash/restore |
 | `core/PipaPartition.ps1` | Auto TWRP recovery download/temporary boot + safe 4096-byte aligned GPT partitioning (`Auto`, `WindowsOnly`, `DualBoot`, `Skip`) with GPT backup |
-| `release-manifest.json` | Lockstep release pins (`v2026.12.30`, tested Windows build `22621`, `Mu-pipa.img`, `boot_partitions.img`, signed `pipagpu.sys`, `pipa-driverpack`, pinned Kona BSP commit `22221a09`) |
+| `release-manifest.json` | Lockstep release pins (`v2026.12.31`, tested Windows build `22621`, `Mu-pipa.img`, `boot_partitions.img`, signed `pipagpu.sys`, `pipa-driverpack`, pinned Kona BSP commit `22221a09`) |
 | `Install-Drivers.cmd` / `.ps1` | Standalone offline Windows `DISM /ForceUnsigned` installer driven by `definitions/Desktop/ARM64/` (supports `-CoreOnly`) |
 | `definitions/Desktop/ARM64/` | Declarative driver lists (`kona_base.txt`, `kona_full.txt`, `pipa_core.txt`, `pipa_optional.txt`) separating core from optional/experimental drivers |
 | `guide/INSTALL.md` / `TROUBLESHOOTING.md` | Canonical versioned manual install guide and exact error-to-fix reference (modeled on `nabu`) |

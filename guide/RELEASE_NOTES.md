@@ -6,10 +6,17 @@ in most layouts. Only go ahead if you have a backup, an unlocked bootloader and 
 
 ## What works
 Graphics (Direct3D 11 and OpenGL, also for 32-bit programs; Direct3D 12 only tried briefly) · touch · 120 Hz screen, brightness, auto-rotate · Wi-Fi · Bluetooth ·
-speakers and microphone · front camera · video decoding in hardware (H.264, HEVC, VP9) · HDMI/DisplayPort over USB-C ·
+speakers and microphone · front camera · video decoding in hardware (H.264, HEVC, VP9) · HDMI/DisplayPort over USB-C with sound ·
+wireless display (Miracast) ·
 USB devices, and the tablet as a USB device on a PC (file access) · battery and charging.
 
-## New compared with v2026.12.29
+## New compared with v2026.12.30
+- **Sound on the TV** over HDMI / USB-C, as a second output in Windows. Tested with one hub and one TV.
+- **Wireless display (Miracast)** with **Win + K**. Works after the first restart following setup. Tested with a Windows PC as the receiver, not
+  with a TV yet. The picture is compressed by the processor, so expect some delay and a lower frame rate.
+- Fixed: while a wireless or other virtual display was connected, newly started programs could not use the graphics chip.
+
+## New in v2026.12.30, compared with v2026.12.29
 - **Power driver included.** Graphics, touch and Wi-Fi need it. It was missing before, so v2026.12.29 could not give a complete system.
 - **Touch, speaker and graphics firmware is fetched automatically** from the pipa-mainline project, with a checksum.
 - **New UEFI image** with the fix for the Wi-Fi card that stopped with code 10; started once on the developer's tablet with touch, Wi-Fi and Bluetooth working.
@@ -18,7 +25,8 @@ USB devices, and the tablet as a USB device on a PC (file access) · battery and
 - The installer now only uses files that belong to its own release.
 
 ## Known limits
-- No sound over HDMI, no wireless display (Miracast), no rear camera.
+- No rear camera.
+- Bluetooth can stay on in standby in some cases, which costs a little battery.
 - The right speakers can crackle above about 70 % volume. The front camera preview may freeze.
 - Charging is limited to 10 W. (`MaxMa` = 3000 under `Services\pipachg\Parameters` gives 15 W; a long 15 W charge has not been tested.)
 - Standby uses more power than Android.

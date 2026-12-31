@@ -1,5 +1,5 @@
 {
-  "release_tag": "v2026.12.30",
+  "release_tag": "v2026.12.31",
   "device": "Xiaomi Pad 6 (pipa)",
   "soc": "Qualcomm Snapdragon 870 (SM8250-AC)",
   "tested_windows_build": "22621",
@@ -8,14 +8,14 @@
     "filename": "Mu-pipa.img",
     "size_bytes": 2240512,
     "sha256": "f04e8106b6ae51134760ad672a9f3dcdc5581aff580b61bbf72660a3ef60e16a",
-    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.30/Mu-pipa.img",
+    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.31/Mu-pipa.img",
     "notes": "PCIe SID table fix for Wi-Fi code 10; GPU0/QWLN/USBA _DEP trimmed"
   },
   "recovery": {
     "filename": "boot_partitions.img",
     "size_bytes": 80625664,
     "sha256": "47f8440ad8635dc0d030f2318fb6dbc85d7f106f01620396085c0565f6c944c8",
-    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.30/boot_partitions.img",
+    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.31/boot_partitions.img",
     "fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v1.0.0/boot_partitions.img"
   },
   "pipagpu": {
@@ -23,14 +23,14 @@
     "size_bytes": 6528,
     "sha256": "85498d784c12121d1de84945811590f8d0710fc230c8bd7adef7c9f9a7a4ce9c",
     "signed_with": "pipa-test.pfx (Thumbprint 57F096149231E9B336D8DD5520AFA016453D8E1B)",
-    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.30/pipagpu.sys",
+    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.31/pipagpu.sys",
     "fallback_url": "https://github.com/nishant713/woa-pipa-installer/releases/download/pipagpu-v1.0.0/pipagpu.sys"
   },
   "driverpack": {
-    "filename": "pipa-driverpack-v2026.12.30.zip",
+    "filename": "pipa-driverpack-v2026.12.31.zip",
     "size_bytes": 38006863,
     "sha256": "65903d75b6127e51fd1efbf46419f237ab75cab5d31ac3d811ad5ead5d3b257f",
-    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.30/pipa-driverpack-v2026.12.30.zip",
+    "url": "https://github.com/nishant713/woa-pipa-installer/releases/download/v2026.12.31/pipa-driverpack-v2026.12.31.zip",
     "core_infs": [
       "qcpep8250",
       "adreno650",
