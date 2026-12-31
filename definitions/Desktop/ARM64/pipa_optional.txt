@@ -11,4 +11,5 @@ sys:sys\pipausbc
 sys:sys\btrail
 sys:sys\wlpwr
 sys:sys\sidfix
+sys:sys\pipatorch
 app:app\pipavcam.dll

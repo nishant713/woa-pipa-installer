@@ -58,7 +58,7 @@ From an **Administrator** PowerShell inside the extracted release folder:
 ```powershell
 .\Install-Drivers.ps1 -Windows F: -Esp S: -Firmware C:\pipa-work\firmware
 ```
-- Add **`-CoreOnly`** to skip optional/experimental packages (`dby-sensors`, `pipachg`, `pipadvfs`, `pipacam`, `dbyvenus`, `pipausbc`, `btrail`, `wlpwr`, `sidfix`, `pipavcam.dll`).
+- Add **`-CoreOnly`** to skip optional/experimental packages (`dby-sensors`, `pipachg`, `pipadvfs`, `pipacam`, `dbyvenus`, `pipausbc`, `btrail`, `wlpwr`, `sidfix`, `pipatorch`, `pipavcam.dll`).
 - Uses native Windows `DISM /Image:F:\ /Add-Driver ... /ForceUnsigned`, reads declarative lists from `definitions\Desktop\ARM64\`, verifies SHA-256 on downloads, and logs to `C:\pipa-work\logs\`.
 
 ### D. First boot

@@ -14,6 +14,8 @@ USB devices, and the tablet as a USB device on a PC (file access) · battery and
 - **Sound on the TV** over HDMI / USB-C, as a second output in Windows. Tested with one hub and one TV.
 - **Wireless display (Miracast)** with **Win + K**. Works after the first restart following setup. Tested with a Windows PC as the receiver, not
   with a TV yet. The picture is compressed by the processor, so expect some delay and a lower frame rate.
+- **Flashlight**: Start menu entry "Flashlight"; each start switches the rear light on or off. It goes off by itself after 10 minutes.
+- Fixed: Bluetooth sometimes stayed on for a whole standby.
 - Fixed: while a wireless or other virtual display was connected, newly started programs could not use the graphics chip.
 
 ## New in v2026.12.30, compared with v2026.12.29
@@ -26,7 +28,6 @@ USB devices, and the tablet as a USB device on a PC (file access) · battery and
 
 ## Known limits
 - No rear camera.
-- Bluetooth can stay on in standby in some cases, which costs a little battery.
 - The right speakers can crackle above about 70 % volume. The front camera preview may freeze.
 - Charging is limited to 10 W. (`MaxMa` = 3000 under `Services\pipachg\Parameters` gives 15 W; a long 15 W charge has not been tested.)
 - Standby uses more power than Android.

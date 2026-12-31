@@ -51,7 +51,8 @@
       "pipausbc",
       "btrail",
       "wlpwr",
-      "sidfix"
+      "sidfix",
+      "pipatorch"
     ]
   },
   "kona_bsp": {

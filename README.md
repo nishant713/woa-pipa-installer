@@ -68,6 +68,7 @@
 | CPU Frequency Governor | `driverpack/sys/pipadvfs.sys` | — |
 | USB-C port: 5 V supply, HDMI, PC connection | Kona BSP (`USBHost`) + `driverpack/sys/pipausbc.sys` + `app/usb/*` | — |
 | Wi-Fi / Bluetooth power and range | `driverpack/sys/btrail.sys`, `wlpwr.sys`, `sidfix.sys` + `app/svc/*` | — |
+| Flashlight (rear LED) | `driverpack/sys/pipatorch.sys` + `app/svc/Flashlight.exe` | — |
 | PEP (power engine) | `driverpack/inf/qcpep8250` (own port of QualcommPEP, MIT) | — |
 
 ## Architecture
